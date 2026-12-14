@@ -46,6 +46,20 @@ await assets.registerProjectAsset({
 Omitting `target` from a sound locator selects the Stage. The existing string `resourceId` grammar
 and its trimmed logical names remain available for saved projects and block-based callers.
 
+`applyToStage(name)` shows an image asset on the Stage. `applyToTarget(name, target)` shows it on one
+specific sprite or clone and is the block-free counterpart of `set this sprite skin`. Pass a target
+object from `runtime.targets` (the `{id, isStage}` shape of `AssetManagerCompositionTarget`); passing
+the Stage target is an error, so use `applyToStage` for the Stage.
+
+`getMimeType(name)` returns the normalized MIME type of a registration (for example `image/png`, or
+`text/plain` for a text asset), and an empty string when the name is not registered or not owned by
+this composition instance.
+
+```js
+await assets.applyToTarget('Opening', runtime.targets.find((target) => !target.isStage));
+assets.getMimeType('Opening'); // 'image/svg+xml'
+```
+
 ### Named HTTP body provider (experimental)
 
 An opt-in, read-only provider exposes in-memory registered assets through the project-scoped
@@ -535,3 +549,22 @@ same OPFS object contract and an IndexedDB active-manifest boundary. The returne
 `backend` (`opfs`, `indexeddb`, or `direct`) and an optional `storageWarning`. All declared assets
 are written and read back before the backing is returned, and `dispose()` removes the session's
 manifests before reclaiming unreferenced content-addressed objects.
+
+### Standalone storage factories
+
+The storage layers behind the composition options are also exported from
+`@kubohiroya/turbowarp-asset-cache/composition`, so a host that does not need an asset registry can
+use them without calling `createAssetManagerComposition`. Each factory takes the same option object
+as the corresponding composition option and returns the object whose methods the composition
+forwards (`createSessionBinaryBacking` takes the input and the options as separate arguments):
+
+- `createBinaryBundleStore(options)` for transactional binary bundles (`binaryBundleStore`);
+- `createVerifiedRemoteBinaryCache(options)` for the verified remote binary cache
+  (`verifiedRemoteCache`), together with `createVerifiedRemoteCacheDatabaseName({id, label})`;
+- `createSessionBinaryBacking(input, options)` for session-only binary backing
+  (`sessionBinaryBacking`);
+- `createIndexedDBBinaryObjectStore(options)` and `createOpfsBinaryObjectStore(options)` for the raw
+  content-addressed `BinaryObjectStore` backends used by the bundle store.
+
+`NamedAssetBodyError`, `NAMED_ASSET_BODY_NAMESPACE`, and the `NamedAssetBody*` types used by the named
+HTTP body provider are exported from the same entry point.

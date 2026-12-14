@@ -101,7 +101,7 @@ assets.releaseAll();
 ## Integration Overview
 
 - Standalone projects should read [Runtime and Standalone Contracts](docs/runtime-contracts.md) for resource identifiers, runtime text, diagnostics, actor animation, loading compatibility, and extension ID migration notes.
-- Composition hosts should read [Composition API](docs/composition-api.md) for embedded assets, structured locators, audio voices, DOM image resources, SVG validation, story-scoped caches, verified remote binaries, binary bundles, and session-only binary backing.
+- Composition hosts should read [Composition API](docs/composition-api.md) for embedded assets, structured locators, per-target image application and MIME lookup, audio voices, DOM image resources, SVG validation, story-scoped caches, verified remote binaries, binary bundles, session-only binary backing, and the standalone storage factories.
 - Block users and documentation maintainers should read [Block Reference](docs/block-reference.md) for the generated block table.
 
 ## Development
