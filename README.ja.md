@@ -72,7 +72,7 @@ Animated Text（`text`）が必要です。
 SVG入力は既定で拒否します。remote binaryのcache entryは、保存前にサイズ・content-type・SHA-256を
 検証します。IndexedDBは機密の境界ではなく補助的なcacheとして扱います。
 
-メンテナはNode.js 24以降と、Corepack経由のpnpmを使います。インストール例とCDN URLのsource of truthは
+メンテナはNode.js 22.18.0以降（推奨は24以降）と、Corepack経由のpnpmを使います。インストール例とCDN URLのsource of truthは
 `package.json`のversionです。
 
 ## セキュリティダイアログの説明言語
