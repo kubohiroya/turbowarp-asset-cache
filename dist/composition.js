@@ -1348,7 +1348,7 @@ function fixedInputRegistration(scratch) {
 	return registration;
 }
 //#endregion
-//#region node_modules/.pnpm/@kubohiroya+turbowarp-named-data@0.9.0/node_modules/@kubohiroya/turbowarp-named-data/dist/composition.js
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-named-data@0.10.0/node_modules/@kubohiroya/turbowarp-named-data/dist/composition.js
 var NAMED_DATA_REGISTRY_SYMBOL_KEY = "@kubohiroya/turbowarp-named-data/registry";
 var NAMED_DATA_REGISTRY_SYMBOL = Symbol.for(NAMED_DATA_REGISTRY_SYMBOL_KEY);
 var NAMED_DATA_NAMESPACE_PATTERN = /^[a-z][a-z0-9.-]{0,63}$/u;
@@ -1413,6 +1413,52 @@ var NamedDataRegistry = class {
 	constructor() {
 		this.providers = /* @__PURE__ */ new Map();
 		this.handles = /* @__PURE__ */ new Set();
+		this.candidates = /* @__PURE__ */ new WeakMap();
+	}
+	listObservationCandidates(scope, context) {
+		throwIfAborted(context.signal);
+		const owner = scope === "target" ? context.target : context.project;
+		if (!owner || !NAMED_DATA_SCOPES.includes(scope)) throw new NamedDataError("NAMED_DATA_SCOPE_MISMATCH", "Observation requires a matching scope.");
+		const result = [];
+		for (const entry of this.providers.values()) {
+			const { provider } = entry;
+			if (!provider.listObservationCandidates) continue;
+			const names = /* @__PURE__ */ new Set();
+			for (const item of provider.listObservationCandidates(scope, context)) {
+				const { reference, revision, observable } = item;
+				const { namespace, kind, name, scope: declared } = reference;
+				if (namespace !== provider.namespace || kind !== provider.kind || declared !== scope || !revision || typeof revision !== "string" || typeof observable !== "boolean" || names.has(name)) throw invalidMetadata();
+				const schemaRef = snapshotSchemaRef(reference.schemaRef);
+				const ref = Object.freeze({
+					namespace,
+					kind,
+					name,
+					scope,
+					...schemaRef && { schemaRef }
+				});
+				validateReferenceShape(ref, "raw");
+				names.add(name);
+				const candidate = Object.freeze({
+					reference: ref,
+					revision,
+					observable
+				});
+				this.candidates.set(candidate, {
+					owner,
+					entry
+				});
+				result.push(candidate);
+			}
+		}
+		throwIfAborted(context.signal);
+		return Object.freeze(result);
+	}
+	isObservationCurrent(candidate, context) {
+		const issued = this.candidates.get(candidate);
+		if (!issued || context.signal?.aborted) return false;
+		const { scope, namespace, kind, name, schemaRef } = candidate.reference;
+		if (issued.owner !== (scope === "target" ? context.target : context.project) || this.providers.get(providerKey(namespace, kind)) !== issued.entry) return false;
+		return issued.entry.provider.listObservationCandidates?.(scope, context).some((item) => item.reference.scope === scope && item.reference.namespace === namespace && item.reference.kind === kind && item.reference.name === name && item.revision === candidate.revision && item.observable === candidate.observable && sameSchemaRef(schemaRef, item.reference.schemaRef)) ?? false;
 	}
 	registerProvider(provider, options = {}) {
 		requireNamespace(provider.namespace);
@@ -1507,6 +1553,7 @@ var NamedDataRegistry = class {
 		});
 	}
 	async clearSession() {
+		this.candidates = /* @__PURE__ */ new WeakMap();
 		const handles = [...this.handles];
 		this.handles.clear();
 		await Promise.allSettled(handles.map((handle) => handle.release("shutdown")));
