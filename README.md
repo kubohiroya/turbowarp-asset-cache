@@ -21,11 +21,11 @@ SB3 artifacts should remain pinned to their original extension.
 
 ## Minimal demo
 
-[Open in TurboWarp Editor](https://turbowarp.org/editor?project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-asset-cache%2Fsamples%2Fshow-cached-svg.sb3) · [Download SB3](https://kubohiroya.github.io/turbowarp-asset-cache/samples/show-cached-svg.sb3)
+[Open in TurboWarp Plus Editor](https://kubohiroya.github.io/turbowarp-plus-editor/editor.html?lang=en&project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-asset-cache%2Fsamples%2Fshow-cached-svg.sb3) · [Download SB3](https://kubohiroya.github.io/turbowarp-asset-cache/samples/show-cached-svg.sb3)
 
 Click the green flag to register and display the sample-owned SVG star; `Result` becomes true. Press Space to restore the costume and remove only this sample asset from memory and cache; `Result` becomes false.
 
-In the official TurboWarp Editor, enable **Run extension without sandbox** and choose **Allow**. The SB3 embeds this repository’s distributed JavaScript. The SVG is fetched from the same GitHub Pages site; no additional extension is required.
+The SB3 embeds this repository’s distributed JavaScript. The SVG is fetched from the same GitHub Pages site; no additional extension is required.
 
 ## User Guide
 
