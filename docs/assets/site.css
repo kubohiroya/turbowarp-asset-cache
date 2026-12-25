@@ -49,6 +49,7 @@ html {
 body {
   margin: 0;
   overflow-x: clip;
+  overflow-wrap: break-word;
   color: var(--text);
   background:
     radial-gradient(circle at 10% 0%, color-mix(in srgb, var(--brand) 13%, transparent), transparent 28rem),
