@@ -1,5 +1,7 @@
 import {defineConfig} from 'vite';
+import {extensionDistributionPlugin} from '@kubohiroya/turbowarp-extension-manifest/distribution-plugin';
 import {turboWarpExtension} from '@kubohiroya/vite-plugin-turbowarp-extension';
+import packageJson from './package.json' with {type: 'json'};
 import definitions from './src/block-definitions.json' with {type: 'json'};
 import {serializeAssetCacheManifest} from './src/server-manifest.js';
 import {normalizeBundleIndentation} from './vite-indent-plugin.js';
@@ -15,6 +17,7 @@ export default defineConfig({
       author: extensionConfig.author,
       license: extensionConfig.license,
       unsandboxed: extensionConfig.unsandboxed,
+      package: packageJson,
       fileName: `${extensionConfig.slug}.js`
     }),
     {
@@ -25,6 +28,8 @@ export default defineConfig({
         this.emitFile({type: 'asset', fileName: 'extension-manifest.json', source: serializeAssetCacheManifest(extensionConfig.id, definitions)});
       }
     },
-    normalizeBundleIndentation()
+    normalizeBundleIndentation(),
+    // An editor checks this file before it moves a project to another version.
+    extensionDistributionPlugin({packageMetadata: packageJson, settings: extensionConfig})
   ]
 });

@@ -4,6 +4,9 @@
 // By: Hiroya Kubo
 // License: MPL-2.0
 // Unsandboxed: required
+// Version: 0.11.1
+// Package: @kubohiroya/turbowarp-asset-cache
+// Repository: https://github.com/kubohiroya/turbowarp-asset-cache
 // Description[ja]: TurboWarpで画像・音声・実行時テキストの素材を登録・保持し、表示・再生します。
 
 (function (Scratch) {
