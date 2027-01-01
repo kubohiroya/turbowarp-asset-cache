@@ -1,4 +1,4 @@
-import { type BinaryStorageBackendPolicy, type OpfsBinaryObjectStoreOptions } from './binary-object-store.js';
+import type { BinaryStorageBackendPolicy, OpfsBinaryObjectStoreOptions } from './binary-object-store.js';
 export interface BinaryBundleKeyInput {
     readonly namespace: unknown;
     readonly name: unknown;

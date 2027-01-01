@@ -1,8 +1,8 @@
 //#region src/indexeddb.ts
-function openIndexedDB(options) {
+function openIndexedDB$1(options) {
 	const { factory, errors, signal } = options;
 	if (!factory || typeof factory.open !== "function") return Promise.reject(errors.unavailable());
-	if (signal?.aborted) return Promise.reject(abortErrorFor(options, signal.reason));
+	if (signal?.aborted) return Promise.reject(abortErrorFor$1(options, signal.reason));
 	let request;
 	try {
 		request = factory.open(options.name, options.version);
@@ -11,7 +11,7 @@ function openIndexedDB(options) {
 	}
 	return new Promise((resolve, reject) => {
 		let settled = false;
-		const abort = () => rejectOnce(abortErrorFor(options, signal?.reason));
+		const abort = () => rejectOnce(abortErrorFor$1(options, signal?.reason));
 		const finish = () => {
 			settled = true;
 			signal?.removeEventListener("abort", abort);
@@ -48,19 +48,19 @@ function openIndexedDB(options) {
 		request.onblocked = () => rejectOnce(errors.blocked());
 	});
 }
-function abortErrorFor(options, reason) {
+function abortErrorFor$1(options, reason) {
 	if (!options.abortError) throw new TypeError("openIndexedDB needs abortError with a signal.");
 	return options.abortError(reason);
 }
 /** Resolve with a request's result. */
-function requestResult(request) {
+function requestResult$2(request) {
 	return new Promise((resolve, reject) => {
 		request.onsuccess = () => resolve(request.result);
 		request.onerror = () => reject(request.error ?? /* @__PURE__ */ new Error("IndexedDB request failed."));
 	});
 }
 /** Resolve when a transaction commits; reject when it fails or aborts. */
-function transactionComplete(transaction) {
+function transactionComplete$2(transaction) {
 	return new Promise((resolve, reject) => {
 		transaction.oncomplete = () => resolve();
 		transaction.onerror = () => reject(transaction.error ?? /* @__PURE__ */ new Error("IndexedDB transaction failed."));
@@ -89,7 +89,7 @@ function createPersistentAssetStore(indexedDBSource = () => globalThis.indexedDB
 	let connection = null;
 	let openedDatabase = null;
 	function open() {
-		connection ??= openIndexedDB({
+		connection ??= openIndexedDB$1({
 			factory: indexedDBSource(),
 			name: PERSISTENT_ASSET_DATABASE_NAME,
 			version: DATABASE_VERSION$4,
@@ -119,7 +119,7 @@ function createPersistentAssetStore(indexedDBSource = () => globalThis.indexedDB
 		return pending;
 	}
 	async function run(mode, action) {
-		return requestResult(action((await open()).transaction(STORE_NAME, mode).objectStore(STORE_NAME)));
+		return requestResult$2(action((await open()).transaction(STORE_NAME, mode).objectStore(STORE_NAME)));
 	}
 	return Object.freeze({
 		formatVersion: 1,
@@ -4174,7 +4174,85 @@ var AssetManagerExtension = class {
 	}
 };
 //#endregion
-//#region src/binary-object-store.ts
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-kvs@0.7.5/node_modules/@kubohiroya/turbowarp-kvs/dist/modules/indexeddb.js
+/**
+* The one way this package opens and talks to IndexedDB.
+*
+* Every store in the package opens its database through {@link openIndexedDB}, so they all settle
+* an open request once, close a connection that arrives after the caller gave up (a blocked or
+* aborted open), and step aside when another page upgrades the database. Each store keeps its own
+* error codes and messages through {@link IndexedDBOpenErrors}.
+*/
+function openIndexedDB(options) {
+	const { factory, errors, signal } = options;
+	if (!factory || typeof factory.open !== "function") return Promise.reject(errors.unavailable());
+	if (signal?.aborted) return Promise.reject(abortErrorFor(options, signal.reason));
+	let request;
+	try {
+		request = factory.open(options.name, options.version);
+	} catch (error) {
+		return Promise.reject(errors.openThrew(error));
+	}
+	return new Promise((resolve, reject) => {
+		let settled = false;
+		const abort = () => rejectOnce(abortErrorFor(options, signal?.reason));
+		const finish = () => {
+			settled = true;
+			signal?.removeEventListener("abort", abort);
+		};
+		const rejectOnce = (error) => {
+			if (settled) return;
+			finish();
+			reject(error);
+		};
+		signal?.addEventListener("abort", abort, { once: true });
+		request.onupgradeneeded = () => {
+			options.upgrade(request.result, request.transaction);
+		};
+		request.onsuccess = () => {
+			const database = request.result;
+			if (settled) {
+				database.close();
+				return;
+			}
+			const arrivalError = options.rejectArrival?.() ?? null;
+			if (arrivalError) {
+				database.close();
+				rejectOnce(arrivalError);
+				return;
+			}
+			finish();
+			if (options.closeOnVersionChange !== false) database.onversionchange = () => {
+				database.close();
+				options.onClosedByVersionChange?.(database);
+			};
+			resolve(database);
+		};
+		request.onerror = () => rejectOnce(errors.requestFailed(request.error));
+		request.onblocked = () => rejectOnce(errors.blocked());
+	});
+}
+function abortErrorFor(options, reason) {
+	if (!options.abortError) throw new TypeError("openIndexedDB needs abortError with a signal.");
+	return options.abortError(reason);
+}
+/** Resolve with a request's result. */
+function requestResult$1(request) {
+	return new Promise((resolve, reject) => {
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error ?? /* @__PURE__ */ new Error("IndexedDB request failed."));
+	});
+}
+/** Resolve when a transaction commits; reject when it fails or aborts. */
+function transactionComplete$1(transaction) {
+	return new Promise((resolve, reject) => {
+		transaction.oncomplete = () => resolve();
+		transaction.onerror = () => reject(transaction.error ?? /* @__PURE__ */ new Error("IndexedDB transaction failed."));
+		transaction.onabort = () => reject(transaction.error ?? /* @__PURE__ */ new Error("IndexedDB transaction was aborted."));
+	});
+}
+//#endregion
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-kvs@0.7.5/node_modules/@kubohiroya/turbowarp-kvs/dist/modules/binary-object-store.js
 function objectError(code, message, cause) {
 	const error = new Error(message, cause === void 0 ? void 0 : { cause });
 	Object.defineProperty(error, "code", {
@@ -4184,20 +4262,20 @@ function objectError(code, message, cause) {
 	return error;
 }
 function abortError$4(cause) {
-	const error = objectError("ASSET_BINARY_ABORTED", "Binary object operation was aborted.", cause);
+	const error = objectError("KVS_BINARY_ABORTED", "Binary object operation was aborted.", cause);
 	error.name = "AbortError";
 	return error;
 }
 function assertActive(released, signal) {
-	if (released) throw objectError("ASSET_BINARY_STORE_RELEASED", "Binary object store was released.");
+	if (released) throw objectError("KVS_BINARY_STORE_RELEASED", "Binary object store was released.");
 	if (signal?.aborted) throw abortError$4(signal.reason);
 }
 function validateDescriptor(value) {
-	if (!value || typeof value !== "object" || Array.isArray(value)) throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Binary object descriptor must be an object.");
-	if (!/^[a-z0-9][a-z0-9._:-]{0,511}$/u.test(value.key)) throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Binary object key is invalid.");
-	if (!Number.isSafeInteger(value.size) || value.size < 0) throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Binary object size is invalid.");
-	if (!/^sha256-(?:[0-9a-f]{64}|[A-Za-z0-9+/]{43}=)$/u.test(value.integrity)) throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Binary object integrity is invalid.");
-	if (value.contentType !== void 0 && (typeof value.contentType !== "string" || value.contentType.length === 0 || value.contentType.length > 256)) throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Binary object content type is invalid.");
+	if (!value || typeof value !== "object" || Array.isArray(value)) throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Binary object descriptor must be an object.");
+	if (!/^[a-z0-9][a-z0-9._:-]{0,511}$/u.test(value.key)) throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Binary object key is invalid.");
+	if (!Number.isSafeInteger(value.size) || value.size < 0) throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Binary object size is invalid.");
+	if (!/^sha256-(?:[0-9a-f]{64}|[A-Za-z0-9+/]{43}=)$/u.test(value.integrity)) throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Binary object integrity is invalid.");
+	if (value.contentType !== void 0 && (typeof value.contentType !== "string" || value.contentType.length === 0 || value.contentType.length > 256)) throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Binary object content type is invalid.");
 	return value;
 }
 function toHex$2(bytes) {
@@ -4210,12 +4288,12 @@ function integrityHex$1(integrity) {
 		const decoded = Uint8Array.from(atob(payload), (character) => character.charCodeAt(0));
 		if (decoded.byteLength === 32) return toHex$2(decoded);
 	} catch {}
-	throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Binary object integrity is invalid.");
+	throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Binary object integrity is invalid.");
 }
 async function sourceBytes(source, signal) {
 	if (source instanceof ArrayBuffer) return new Uint8Array(source.slice(0));
 	if (source instanceof Uint8Array) return Uint8Array.from(source);
-	if (!source || typeof source !== "object" || typeof source.getReader !== "function") throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Binary object source is invalid.");
+	if (!source || typeof source !== "object" || typeof source.getReader !== "function") throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Binary object source is invalid.");
 	const reader = source.getReader();
 	const cancel = () => void reader.cancel(signal?.reason).catch(() => {});
 	signal?.addEventListener("abort", cancel, { once: true });
@@ -4227,10 +4305,10 @@ async function sourceBytes(source, signal) {
 			const result = await reader.read();
 			if (signal?.aborted) throw abortError$4(signal.reason);
 			if (result.done) break;
-			if (!(result.value instanceof Uint8Array)) throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Binary object stream emitted invalid bytes.");
+			if (!(result.value instanceof Uint8Array)) throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Binary object stream emitted invalid bytes.");
 			chunks.push(Uint8Array.from(result.value));
 			length += result.value.byteLength;
-			if (!Number.isSafeInteger(length)) throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Binary object source is too large.");
+			if (!Number.isSafeInteger(length)) throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Binary object source is too large.");
 		}
 	} finally {
 		signal?.removeEventListener("abort", cancel);
@@ -4261,7 +4339,7 @@ async function readFileBytes(file, signal) {
 async function writeSource(writable, source, expectedSize, signal) {
 	if (source instanceof ArrayBuffer || source instanceof Uint8Array) {
 		const bytes = source instanceof ArrayBuffer ? new Uint8Array(source.slice(0)) : Uint8Array.from(source);
-		if (bytes.byteLength !== expectedSize) throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Binary object size does not match its source.");
+		if (bytes.byteLength !== expectedSize) throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Binary object size does not match its source.");
 		assertActive(false, signal);
 		let rejectAbort = null;
 		const aborted = new Promise((_resolve, reject) => {
@@ -4278,7 +4356,7 @@ async function writeSource(writable, source, expectedSize, signal) {
 		}
 		return;
 	}
-	if (!source || typeof source !== "object" || typeof source.getReader !== "function") throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Binary object source is invalid.");
+	if (!source || typeof source !== "object" || typeof source.getReader !== "function") throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Binary object source is invalid.");
 	const reader = source.getReader();
 	let size = 0;
 	const cancel = () => {
@@ -4292,12 +4370,12 @@ async function writeSource(writable, source, expectedSize, signal) {
 			const result = await reader.read();
 			if (signal?.aborted) throw abortError$4(signal.reason);
 			if (result.done) break;
-			if (!(result.value instanceof Uint8Array)) throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Binary object stream emitted invalid bytes.");
+			if (!(result.value instanceof Uint8Array)) throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Binary object stream emitted invalid bytes.");
 			size += result.value.byteLength;
-			if (!Number.isSafeInteger(size) || size > expectedSize) throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Binary object stream exceeded its declared size.");
+			if (!Number.isSafeInteger(size) || size > expectedSize) throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Binary object stream exceeded its declared size.");
 			await writable.write(Uint8Array.from(result.value));
 		}
-		if (size !== expectedSize) throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Binary object stream size does not match its descriptor.");
+		if (size !== expectedSize) throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Binary object stream size does not match its descriptor.");
 	} finally {
 		signal?.removeEventListener("abort", cancel);
 		reader.releaseLock();
@@ -4339,23 +4417,23 @@ async function copyFileToWritable(file, writable, signal) {
 	}
 }
 async function verify(bytes, descriptor, subtleCrypto) {
-	if (bytes.byteLength !== descriptor.size) throw objectError("ASSET_BINARY_OPFS_CORRUPT", "Binary object size does not match its descriptor.");
-	if (toHex$2(new Uint8Array(await subtleCrypto.digest("SHA-256", bytes))) !== integrityHex$1(descriptor.integrity)) throw objectError("ASSET_BINARY_OPFS_CORRUPT", "Binary object integrity does not match its descriptor.");
+	if (bytes.byteLength !== descriptor.size) throw objectError("KVS_BINARY_OPFS_CORRUPT", "Binary object size does not match its descriptor.");
+	if (toHex$2(new Uint8Array(await subtleCrypto.digest("SHA-256", bytes))) !== integrityHex$1(descriptor.integrity)) throw objectError("KVS_BINARY_OPFS_CORRUPT", "Binary object integrity does not match its descriptor.");
 }
 function mappedOpfsError(error, operation) {
 	if (error instanceof Error && "code" in error && typeof error.code === "string") return error;
 	if (error instanceof DOMException && error.name === "AbortError") return abortError$4(error);
-	if (error instanceof DOMException && error.name === "QuotaExceededError") return objectError("ASSET_BINARY_OPFS_QUOTA", "OPFS quota was exceeded.", error);
-	if (error instanceof DOMException && error.name === "NotFoundError" && operation === "read") return objectError("ASSET_BINARY_OPFS_NOT_FOUND", "OPFS binary object was not found.", error);
-	return objectError(operation === "open" ? "ASSET_BINARY_OPFS_OPEN_FAILED" : operation === "write" ? "ASSET_BINARY_OPFS_WRITE_FAILED" : operation === "read" ? "ASSET_BINARY_OPFS_READ_FAILED" : "ASSET_BINARY_OPFS_RECOVERY_FAILED", `OPFS binary object ${operation} failed.`, error);
+	if (error instanceof DOMException && error.name === "QuotaExceededError") return objectError("KVS_BINARY_OPFS_QUOTA", "OPFS quota was exceeded.", error);
+	if (error instanceof DOMException && error.name === "NotFoundError" && operation === "read") return objectError("KVS_BINARY_OPFS_NOT_FOUND", "OPFS binary object was not found.", error);
+	return objectError(operation === "open" ? "KVS_BINARY_OPFS_OPEN_FAILED" : operation === "write" ? "KVS_BINARY_OPFS_WRITE_FAILED" : operation === "read" ? "KVS_BINARY_OPFS_READ_FAILED" : "KVS_BINARY_OPFS_RECOVERY_FAILED", `OPFS binary object ${operation} failed.`, error);
 }
 async function childDirectory(parent, name) {
 	return parent.getDirectoryHandle(name, { create: true });
 }
-function createOpfsBinaryObjectStore(options = {}) {
+function createOpfsBinaryObjectStore$1(options = {}) {
 	if (!options || typeof options !== "object" || Array.isArray(options)) throw new TypeError("OPFS binary object store options must be an object.");
 	const subtleCrypto = options.subtleCrypto ?? globalThis.crypto?.subtle;
-	if (!subtleCrypto || typeof subtleCrypto.digest !== "function") throw objectError("ASSET_BINARY_CRYPTO_UNAVAILABLE", "SHA-256 is unavailable.");
+	if (!subtleCrypto || typeof subtleCrypto.digest !== "function") throw objectError("KVS_BINARY_CRYPTO_UNAVAILABLE", "SHA-256 is unavailable.");
 	let released = false;
 	let token = 0;
 	const activeWritables = /* @__PURE__ */ new Set();
@@ -4363,8 +4441,8 @@ function createOpfsBinaryObjectStore(options = {}) {
 	const roots = () => rootPromise ??= (async () => {
 		try {
 			const originRoot = options.rootDirectory ?? await (options.storage ?? globalThis.navigator?.storage)?.getDirectory();
-			if (!originRoot) throw objectError("ASSET_BINARY_OPFS_UNSUPPORTED", "OPFS is unavailable.");
-			const root = await childDirectory(await childDirectory(originRoot, "tw-asset-cache"), "opfs-v1");
+			if (!originRoot) throw objectError("KVS_BINARY_OPFS_UNSUPPORTED", "OPFS is unavailable.");
+			const root = await childDirectory(await childDirectory(originRoot, "tw-kvs"), "opfs-v1");
 			return {
 				objects: await childDirectory(root, "objects"),
 				staging: await childDirectory(root, "staging")
@@ -4393,7 +4471,7 @@ function createOpfsBinaryObjectStore(options = {}) {
 		} catch (error) {
 			assertActive(released, signal);
 			if (error instanceof DOMException && error.name === "NotFoundError") return false;
-			if (error instanceof Error && "code" in error && error.code === "ASSET_BINARY_OPFS_CORRUPT") return false;
+			if (error instanceof Error && "code" in error && error.code === "KVS_BINARY_OPFS_CORRUPT") return false;
 			throw error;
 		}
 	}
@@ -4495,7 +4573,7 @@ function createOpfsBinaryObjectStore(options = {}) {
 		},
 		async cleanupStaging(operationOptions = {}) {
 			const limit = operationOptions.limit ?? 64;
-			if (!Number.isSafeInteger(limit) || limit <= 0) throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Staging cleanup limit is invalid.");
+			if (!Number.isSafeInteger(limit) || limit <= 0) throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Staging cleanup limit is invalid.");
 			assertActive(released, operationOptions.signal);
 			const { staging } = await roots();
 			const createdBefore = operationOptions.createdBefore ?? Date.now() - 36e5;
@@ -4564,13 +4642,13 @@ function createOpfsBinaryObjectStore(options = {}) {
 	});
 }
 /** IndexedDB adapter for consumers that want the object contract without OPFS. */
-function createIndexedDBBinaryObjectStore(options = {}) {
+function createIndexedDBBinaryObjectStore$1(options = {}) {
 	if (!options || typeof options !== "object" || Array.isArray(options)) throw new TypeError("IndexedDB binary object store options must be an object.");
 	const indexedDB = options.indexedDB ?? globalThis.indexedDB;
 	const subtleCrypto = options.subtleCrypto ?? globalThis.crypto?.subtle;
-	const databaseName = options.databaseName ?? "tw-asset-cache-binary-objects-v1";
+	const databaseName = options.databaseName ?? "tw-kvs-binary-objects-v1";
 	if (typeof databaseName !== "string" || databaseName.length === 0 || databaseName.length > 512 || databaseName.includes("\0")) throw new TypeError("databaseName must be a non-empty string of at most 512 code units.");
-	if (!subtleCrypto?.digest) throw objectError("ASSET_BINARY_CRYPTO_UNAVAILABLE", "SHA-256 is unavailable.");
+	if (!subtleCrypto?.digest) throw objectError("KVS_BINARY_CRYPTO_UNAVAILABLE", "SHA-256 is unavailable.");
 	let released = false;
 	const open = () => {
 		assertActive(released);
@@ -4582,15 +4660,15 @@ function createIndexedDBBinaryObjectStore(options = {}) {
 				if (!database.objectStoreNames.contains("objects")) database.createObjectStore("objects", { keyPath: "key" });
 			},
 			errors: {
-				unavailable: () => objectError("ASSET_BINARY_OBJECT_INDEXEDDB_UNAVAILABLE", "IndexedDB is unavailable."),
-				openThrew: (cause) => objectError("ASSET_BINARY_OBJECT_INDEXEDDB_UNAVAILABLE", "IndexedDB open failed.", cause),
-				requestFailed: (cause) => objectError("ASSET_BINARY_OBJECT_INDEXEDDB_UNAVAILABLE", "IndexedDB open failed.", cause),
-				blocked: () => objectError("ASSET_BINARY_OBJECT_INDEXEDDB_UNAVAILABLE", "IndexedDB open was blocked.")
+				unavailable: () => objectError("KVS_BINARY_OBJECT_INDEXEDDB_UNAVAILABLE", "IndexedDB is unavailable."),
+				openThrew: (cause) => objectError("KVS_BINARY_OBJECT_INDEXEDDB_UNAVAILABLE", "IndexedDB open failed.", cause),
+				requestFailed: (cause) => objectError("KVS_BINARY_OBJECT_INDEXEDDB_UNAVAILABLE", "IndexedDB open failed.", cause),
+				blocked: () => objectError("KVS_BINARY_OBJECT_INDEXEDDB_UNAVAILABLE", "IndexedDB open was blocked.")
 			}
 		});
 	};
-	const complete = transactionComplete;
-	const result = requestResult;
+	const complete = transactionComplete$1;
+	const result = requestResult$1;
 	return Object.freeze({
 		kind: "indexeddb",
 		async put(descriptorValue, source, operationOptions = {}) {
@@ -4615,8 +4693,8 @@ function createIndexedDBBinaryObjectStore(options = {}) {
 				}
 			} catch (error) {
 				if (operationOptions.signal?.aborted) throw abortError$4(operationOptions.signal.reason);
-				if (error instanceof DOMException && error.name === "QuotaExceededError") throw objectError("ASSET_BINARY_OBJECT_INDEXEDDB_QUOTA", "IndexedDB quota was exceeded.", error);
-				throw objectError("ASSET_BINARY_OBJECT_INDEXEDDB_WRITE_FAILED", "IndexedDB write failed.", error);
+				if (error instanceof DOMException && error.name === "QuotaExceededError") throw objectError("KVS_BINARY_OBJECT_INDEXEDDB_QUOTA", "IndexedDB quota was exceeded.", error);
+				throw objectError("KVS_BINARY_OBJECT_INDEXEDDB_WRITE_FAILED", "IndexedDB write failed.", error);
 			} finally {
 				database.close();
 			}
@@ -4629,7 +4707,7 @@ function createIndexedDBBinaryObjectStore(options = {}) {
 				const transaction = database.transaction("objects", "readonly");
 				const record = await result(transaction.objectStore("objects").get(descriptor.key));
 				await complete(transaction);
-				if (!record || typeof record !== "object" || !(record.data instanceof ArrayBuffer)) throw objectError("ASSET_BINARY_OBJECT_NOT_FOUND", "IndexedDB binary object was not found.");
+				if (!record || typeof record !== "object" || !(record.data instanceof ArrayBuffer)) throw objectError("KVS_BINARY_OBJECT_NOT_FOUND", "IndexedDB binary object was not found.");
 				const bytes = new Uint8Array(record.data);
 				await verify(bytes, descriptor, subtleCrypto);
 				return Object.freeze({
@@ -4658,7 +4736,7 @@ function createIndexedDBBinaryObjectStore(options = {}) {
 		},
 		async *listOrphans(operationOptions = {}) {
 			const limit = operationOptions.limit ?? 64;
-			if (!Number.isSafeInteger(limit) || limit <= 0) throw objectError("ASSET_BINARY_OBJECT_INPUT_INVALID", "Orphan scan limit is invalid.");
+			if (!Number.isSafeInteger(limit) || limit <= 0) throw objectError("KVS_BINARY_OBJECT_INPUT_INVALID", "Orphan scan limit is invalid.");
 			assertActive(released, operationOptions.signal);
 			const database = await open();
 			try {
@@ -4679,7 +4757,7 @@ function createIndexedDBBinaryObjectStore(options = {}) {
 	});
 }
 //#endregion
-//#region src/opfs-binary-bundle-store.ts
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-kvs@0.7.5/node_modules/@kubohiroya/turbowarp-kvs/dist/modules/opfs-binary-bundle-store.js
 var DATABASE_VERSION$3 = 3;
 var MANIFEST_STORE = "activeManifests";
 var INTENT_STORE = "pendingIntents";
@@ -4697,7 +4775,7 @@ function storeError(code, message, cause) {
 	return error;
 }
 function abortError$3(cause) {
-	const error = storeError("ASSET_BINARY_BUNDLE_ABORTED", "Binary bundle operation was aborted.", cause);
+	const error = storeError("KVS_BINARY_BUNDLE_ABORTED", "Binary bundle operation was aborted.", cause);
 	error.name = "AbortError";
 	return error;
 }
@@ -4705,9 +4783,9 @@ function assertSignal(signal) {
 	if (signal?.aborted) throw abortError$3(signal.reason);
 }
 function operationSignal$2(options) {
-	if (!options || typeof options !== "object" || Array.isArray(options)) throw storeError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle operation options must be an object.");
+	if (!options || typeof options !== "object" || Array.isArray(options)) throw storeError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle operation options must be an object.");
 	const signal = options.signal;
-	if (signal !== void 0 && (!signal || typeof signal !== "object" || typeof signal.aborted !== "boolean" || typeof signal.addEventListener !== "function" || typeof signal.removeEventListener !== "function")) throw storeError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle AbortSignal is invalid.");
+	if (signal !== void 0 && (!signal || typeof signal !== "object" || typeof signal.aborted !== "boolean" || typeof signal.addEventListener !== "function" || typeof signal.removeEventListener !== "function")) throw storeError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle AbortSignal is invalid.");
 	return signal;
 }
 function positiveOption(value, fallback, label) {
@@ -4730,14 +4808,14 @@ function canonicalIntegrity(value) {
 	}
 }
 function requireString$2(value, label, maximum) {
-	if (typeof value !== "string" || value.length === 0 || value.length > maximum || value.includes("\0")) throw storeError("ASSET_BINARY_BUNDLE_INPUT_INVALID", `${label} is invalid.`);
+	if (typeof value !== "string" || value.length === 0 || value.length > maximum || value.includes("\0")) throw storeError("KVS_BINARY_BUNDLE_INPUT_INVALID", `${label} is invalid.`);
 	return value;
 }
 function normalizeKey$2(input) {
-	if (!input || typeof input !== "object" || Array.isArray(input)) throw storeError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle key must be an object.");
+	if (!input || typeof input !== "object" || Array.isArray(input)) throw storeError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle key must be an object.");
 	const namespace = requireString$2(input.namespace, "Binary bundle namespace", 512);
 	const name = requireString$2(input.name, "Binary bundle name", 256);
-	if (!canonicalIntegrity(input.integrity)) throw storeError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle integrity is invalid.");
+	if (!canonicalIntegrity(input.integrity)) throw storeError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle integrity is invalid.");
 	return {
 		namespace,
 		name,
@@ -4752,13 +4830,13 @@ function normalizeKey$2(input) {
 }
 function safePath$1(value) {
 	const path = requireString$2(value, "Binary bundle file path", 1024);
-	if (path.startsWith("/") || path.startsWith("\\") || path.includes("\\") || path.split("/").some((part) => part.length === 0 || part === "." || part === "..")) throw storeError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle file path is unsafe.");
+	if (path.startsWith("/") || path.startsWith("\\") || path.includes("\\") || path.split("/").some((part) => part.length === 0 || part === "." || part === "..")) throw storeError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle file path is unsafe.");
 	return path;
 }
 function ownedBytes(value) {
 	if (value instanceof ArrayBuffer) return new Uint8Array(value.slice(0));
 	if (value instanceof Uint8Array) return Uint8Array.from(value);
-	throw storeError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle file bytes are invalid.");
+	throw storeError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle file bytes are invalid.");
 }
 function integrityHex(integrity) {
 	const payload = integrity.slice(7);
@@ -4767,8 +4845,8 @@ function integrityHex(integrity) {
 }
 function mappedMetadataError(error) {
 	if (error instanceof Error && "code" in error && typeof error.code === "string") return error;
-	if (error instanceof DOMException && error.name === "QuotaExceededError") return storeError("ASSET_BINARY_OPFS_QUOTA", "Binary bundle metadata quota was exceeded.", error);
-	return storeError("ASSET_BINARY_OPFS_OPEN_FAILED", "Binary bundle metadata operation failed.", error);
+	if (error instanceof DOMException && error.name === "QuotaExceededError") return storeError("KVS_BINARY_OPFS_QUOTA", "Binary bundle metadata quota was exceeded.", error);
+	return storeError("KVS_BINARY_OPFS_OPEN_FAILED", "Binary bundle metadata operation failed.", error);
 }
 function manifestValid(value, key) {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -4816,7 +4894,7 @@ function createOpfsBinaryBundleStore(options) {
 		return [...new Uint8Array(await subtleCrypto.digest("SHA-256", new TextEncoder().encode(`${scope}:${integrityHex(integrity)}`)))].map((value) => value.toString(16).padStart(2, "0")).join("");
 	}
 	async function openDatabase() {
-		if (released) throw storeError("ASSET_BINARY_BUNDLE_RELEASED", "Binary bundle store was released.");
+		if (released) throw storeError("KVS_BINARY_BUNDLE_RELEASED", "Binary bundle store was released.");
 		return await openIndexedDB({
 			factory: indexedDB,
 			name: options.databaseName,
@@ -4830,10 +4908,10 @@ function createOpfsBinaryBundleStore(options) {
 				]) if (!database.objectStoreNames.contains(name)) database.createObjectStore(name, { keyPath });
 			},
 			errors: {
-				unavailable: () => storeError("ASSET_BINARY_BUNDLE_INDEXEDDB_UNAVAILABLE", "IndexedDB metadata is unavailable."),
+				unavailable: () => storeError("KVS_BINARY_BUNDLE_INDEXEDDB_UNAVAILABLE", "IndexedDB metadata is unavailable."),
 				openThrew: (cause) => mappedMetadataError(cause),
 				requestFailed: (cause) => mappedMetadataError(cause),
-				blocked: () => storeError("ASSET_BINARY_OPFS_OPEN_FAILED", "OPFS metadata open was blocked.")
+				blocked: () => storeError("KVS_BINARY_OPFS_OPEN_FAILED", "OPFS metadata open was blocked.")
 			}
 		});
 	}
@@ -4842,13 +4920,13 @@ function createOpfsBinaryBundleStore(options) {
 		const cleanupToken = crypto.randomUUID?.() ?? Math.random().toString(36).slice(2);
 		let retryDelayMs = 20;
 		while (remaining.size > 0) {
-			if (released) throw storeError("ASSET_BINARY_BUNDLE_RELEASED", "Binary bundle store was released.");
+			if (released) throw storeError("KVS_BINARY_BUNDLE_RELEASED", "Binary bundle store was released.");
 			const claim = database.transaction(DELETION_STORE, "readwrite");
 			const deletionStore = claim.objectStore(DELETION_STORE);
 			const claimed = [];
 			const claimedAt = Date.now();
 			for (const key of remaining) {
-				const current = await requestResult(deletionStore.get(key));
+				const current = await requestResult$1(deletionStore.get(key));
 				if (!current) {
 					remaining.delete(key);
 					continue;
@@ -4862,7 +4940,7 @@ function createOpfsBinaryBundleStore(options) {
 				deletionStore.put(owned);
 				claimed.push(owned);
 			}
-			await transactionComplete(claim);
+			await transactionComplete$1(claim);
 			if (claimed.length === 0) {
 				await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
 				retryDelayMs = Math.min(retryDelayMs * 2, 250);
@@ -4871,22 +4949,22 @@ function createOpfsBinaryBundleStore(options) {
 			retryDelayMs = 20;
 			for (const deletion of claimed) {
 				const ownership = database.transaction(DELETION_STORE, "readonly");
-				const owned = await requestResult(ownership.objectStore(DELETION_STORE).get(deletion.key));
-				await transactionComplete(ownership);
+				const owned = await requestResult$1(ownership.objectStore(DELETION_STORE).get(deletion.key));
+				await transactionComplete$1(ownership);
 				if (owned?.cleanupToken !== cleanupToken) continue;
 				await options.objectStore.delete(deletion.key);
 				const complete = database.transaction(DELETION_STORE, "readwrite");
 				const store = complete.objectStore(DELETION_STORE);
-				if ((await requestResult(store.get(deletion.key)))?.cleanupToken === cleanupToken) store.delete(deletion.key);
-				await transactionComplete(complete);
+				if ((await requestResult$1(store.get(deletion.key)))?.cleanupToken === cleanupToken) store.delete(deletion.key);
+				await transactionComplete$1(complete);
 				remaining.delete(deletion.key);
 			}
 		}
 	}
 	async function pendingObjectDeletions(database, keys) {
 		const transaction = database.transaction(DELETION_STORE, "readonly");
-		const values = await requestResult(transaction.objectStore(DELETION_STORE).getAll());
-		await transactionComplete(transaction);
+		const values = await requestResult$1(transaction.objectStore(DELETION_STORE).getAll());
+		await transactionComplete$1(transaction);
 		return keys ? values.filter(({ key }) => keys.has(key)) : values;
 	}
 	async function claimStaleIntentObjects(database, staleBefore) {
@@ -4895,8 +4973,8 @@ function createOpfsBinaryBundleStore(options) {
 			INTENT_STORE,
 			DELETION_STORE
 		], "readwrite");
-		const manifests = await requestResult(transaction.objectStore(MANIFEST_STORE).getAll());
-		const intents = await requestResult(transaction.objectStore(INTENT_STORE).getAll());
+		const manifests = await requestResult$1(transaction.objectStore(MANIFEST_STORE).getAll());
+		const intents = await requestResult$1(transaction.objectStore(INTENT_STORE).getAll());
 		const stale = intents.filter((intent) => {
 			const heartbeatAt = Number.isSafeInteger(intent.heartbeatAt) ? intent.heartbeatAt : intent.createdAt;
 			return Number.isSafeInteger(heartbeatAt) && heartbeatAt <= staleBefore;
@@ -4928,7 +5006,7 @@ function createOpfsBinaryBundleStore(options) {
 			}
 			intentStore.delete(intent.token);
 		}
-		await transactionComplete(transaction);
+		await transactionComplete$1(transaction);
 		return [...claimed.values()];
 	}
 	async function recover() {
@@ -4942,12 +5020,12 @@ function createOpfsBinaryBundleStore(options) {
 			});
 		} catch (error) {
 			if (error instanceof Error && "code" in error && typeof error.code === "string" && (/* @__PURE__ */ new Set([
-				"ASSET_BINARY_OPFS_UNSUPPORTED",
-				"ASSET_BINARY_OPFS_INSECURE_CONTEXT",
-				"ASSET_BINARY_OPFS_OPEN_FAILED",
-				"ASSET_BINARY_OPFS_QUOTA"
+				"KVS_BINARY_OPFS_UNSUPPORTED",
+				"KVS_BINARY_OPFS_INSECURE_CONTEXT",
+				"KVS_BINARY_OPFS_OPEN_FAILED",
+				"KVS_BINARY_OPFS_QUOTA"
 			])).has(error.code)) throw error;
-			throw storeError("ASSET_BINARY_OPFS_RECOVERY_FAILED", "OPFS recovery failed.", error);
+			throw storeError("KVS_BINARY_OPFS_RECOVERY_FAILED", "OPFS recovery failed.", error);
 		} finally {
 			database.close();
 		}
@@ -4958,23 +5036,23 @@ function createOpfsBinaryBundleStore(options) {
 	}
 	async function normalize(input, signal) {
 		const key = normalizeKey$2(input);
-		if (!Array.isArray(input.files) || input.files.length === 0 || input.files.length > maxFiles) throw storeError("ASSET_BINARY_BUNDLE_LIMIT_EXCEEDED", "Binary bundle file count is invalid.");
-		if (!subtleCrypto?.digest) throw storeError("ASSET_BINARY_BUNDLE_CRYPTO_UNAVAILABLE", "SHA-256 is unavailable.");
+		if (!Array.isArray(input.files) || input.files.length === 0 || input.files.length > maxFiles) throw storeError("KVS_BINARY_BUNDLE_LIMIT_EXCEEDED", "Binary bundle file count is invalid.");
+		if (!subtleCrypto?.digest) throw storeError("KVS_BINARY_BUNDLE_CRYPTO_UNAVAILABLE", "SHA-256 is unavailable.");
 		const paths = /* @__PURE__ */ new Set();
 		const files = [];
 		let totalBytes = 0;
 		for (const candidate of input.files) {
 			assertSignal(signal);
-			if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) throw storeError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle file is invalid.");
+			if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) throw storeError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle file is invalid.");
 			const path = safePath$1(candidate.path);
-			if (paths.has(path)) throw storeError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle path is duplicated.");
+			if (paths.has(path)) throw storeError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle path is duplicated.");
 			paths.add(path);
-			if (!canonicalIntegrity(candidate.integrity)) throw storeError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle file integrity is invalid.");
+			if (!canonicalIntegrity(candidate.integrity)) throw storeError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle file integrity is invalid.");
 			const bytes = ownedBytes(candidate.bytes);
-			if (candidate.size !== bytes.byteLength) throw storeError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle file size does not match.");
-			if ([...new Uint8Array(await subtleCrypto.digest("SHA-256", bytes))].map((value) => value.toString(16).padStart(2, "0")).join("") !== integrityHex(candidate.integrity)) throw storeError("ASSET_BINARY_BUNDLE_INTEGRITY_MISMATCH", "Binary bundle file integrity does not match.");
+			if (candidate.size !== bytes.byteLength) throw storeError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle file size does not match.");
+			if ([...new Uint8Array(await subtleCrypto.digest("SHA-256", bytes))].map((value) => value.toString(16).padStart(2, "0")).join("") !== integrityHex(candidate.integrity)) throw storeError("KVS_BINARY_BUNDLE_INTEGRITY_MISMATCH", "Binary bundle file integrity does not match.");
 			totalBytes += bytes.byteLength;
-			if (!Number.isSafeInteger(totalBytes) || totalBytes > maxBytes) throw storeError("ASSET_BINARY_BUNDLE_LIMIT_EXCEEDED", "Binary bundle exceeds maxBundleBytes.");
+			if (!Number.isSafeInteger(totalBytes) || totalBytes > maxBytes) throw storeError("KVS_BINARY_BUNDLE_LIMIT_EXCEEDED", "Binary bundle exceeds maxBundleBytes.");
 			const objectKey = await scopedObjectKey(candidate.integrity);
 			files.push({
 				path,
@@ -4988,7 +5066,7 @@ function createOpfsBinaryBundleStore(options) {
 				bytes
 			});
 		}
-		if (totalBytes > maxStoreBytes) throw storeError("ASSET_BINARY_BUNDLE_LIMIT_EXCEEDED", "Binary bundle exceeds maxStoreBytes.");
+		if (totalBytes > maxStoreBytes) throw storeError("KVS_BINARY_BUNDLE_LIMIT_EXCEEDED", "Binary bundle exceeds maxStoreBytes.");
 		files.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
 		return {
 			key,
@@ -5008,25 +5086,25 @@ function createOpfsBinaryBundleStore(options) {
 				DELETION_STORE
 			], "readwrite");
 			const manifests = transaction.objectStore(MANIFEST_STORE);
-			manifest = await requestResult(manifests.get(key.key));
+			manifest = await requestResult$1(manifests.get(key.key));
 			if (condition) {
 				if (!manifestValid(manifest, key.key) || manifest.generation !== condition.generation || manifest.epoch !== condition.epoch || !(condition.expiredAt < manifest.lastAccessedAt || condition.expiredAt - manifest.lastAccessedAt > ttlMs)) {
-					await transactionComplete(transaction);
+					await transactionComplete$1(transaction);
 					return;
 				}
 			}
 			manifests.delete(key.key);
 			const state = transaction.objectStore(STATE_STORE);
 			const stateKey = `generation:${key.key}`;
-			const value = await requestResult(state.get(stateKey));
+			const value = await requestResult$1(state.get(stateKey));
 			const next = value && typeof value === "object" && Number.isSafeInteger(value.value) ? Number(value.value) + 1 : 1;
 			state.put({
 				key: stateKey,
 				value: next
 			});
 			if (manifestValid(manifest, key.key)) {
-				const manifestValues = await requestResult(manifests.getAll());
-				const intentValues = await requestResult(transaction.objectStore(INTENT_STORE).getAll());
+				const manifestValues = await requestResult$1(manifests.getAll());
+				const intentValues = await requestResult$1(transaction.objectStore(INTENT_STORE).getAll());
 				const referenced = /* @__PURE__ */ new Set();
 				for (const value of manifestValues) {
 					if (!manifestValid(value)) continue;
@@ -5050,7 +5128,7 @@ function createOpfsBinaryBundleStore(options) {
 				}
 				deletions = [...byKey.values()];
 			}
-			await transactionComplete(transaction);
+			await transactionComplete$1(transaction);
 			await finishObjectDeletions(database, deletions);
 			return manifestValid(manifest, key.key) ? manifest : void 0;
 		} finally {
@@ -5092,9 +5170,9 @@ function createOpfsBinaryBundleStore(options) {
 						STATE_STORE,
 						DELETION_STORE
 					], "readwrite");
-					const completion = transactionComplete(transaction);
+					const completion = transactionComplete$1(transaction);
 					const deletionStore = transaction.objectStore(DELETION_STORE);
-					const conflicts = (await Promise.all(objects.map(({ key }) => requestResult(deletionStore.get(key))))).filter((value) => value !== void 0);
+					const conflicts = (await Promise.all(objects.map(({ key }) => requestResult$1(deletionStore.get(key))))).filter((value) => value !== void 0);
 					if (conflicts.length > 0) {
 						transaction.abort();
 						await completion.catch(() => {});
@@ -5102,9 +5180,9 @@ function createOpfsBinaryBundleStore(options) {
 						continue;
 					}
 					const state = transaction.objectStore(STATE_STORE);
-					const epochValue = await requestResult(state.get("epoch"));
+					const epochValue = await requestResult$1(state.get("epoch"));
 					persistentEpoch = epochValue && typeof epochValue === "object" && Number.isSafeInteger(epochValue.value) ? Number(epochValue.value) : 0;
-					const stateValue = await requestResult(state.get(stateKey));
+					const stateValue = await requestResult$1(state.get(stateKey));
 					persistentGeneration = stateValue && typeof stateValue === "object" && Number.isSafeInteger(stateValue.value) ? Number(stateValue.value) + 1 : 1;
 					state.put({
 						key: stateKey,
@@ -5127,10 +5205,10 @@ function createOpfsBinaryBundleStore(options) {
 					heartbeatPromise = heartbeatPromise.then(async () => {
 						const transaction = database.transaction([INTENT_STORE, DELETION_STORE], "readwrite");
 						const store = transaction.objectStore(INTENT_STORE);
-						const intent = await requestResult(store.get(token));
+						const intent = await requestResult$1(store.get(token));
 						if (!intent) throw abortError$3();
 						const deletionStore = transaction.objectStore(DELETION_STORE);
-						if ((await Promise.all(objects.map(({ key }) => requestResult(deletionStore.get(key))))).some((value) => value !== void 0)) {
+						if ((await Promise.all(objects.map(({ key }) => requestResult$1(deletionStore.get(key))))).some((value) => value !== void 0)) {
 							transaction.abort();
 							throw abortError$3();
 						}
@@ -5138,7 +5216,7 @@ function createOpfsBinaryBundleStore(options) {
 							...intent,
 							heartbeatAt: now()
 						});
-						await transactionComplete(transaction);
+						await transactionComplete$1(transaction);
 					}).catch((error) => {
 						heartbeatFailure ??= error;
 					});
@@ -5151,7 +5229,7 @@ function createOpfsBinaryBundleStore(options) {
 					try {
 						await options.objectStore.put(file.object, file.bytes, signal ? { signal } : void 0);
 					} catch (error) {
-						if (!(error instanceof Error && "code" in error && error.code === "ASSET_BINARY_OPFS_QUOTA")) throw error;
+						if (!(error instanceof Error && "code" in error && error.code === "KVS_BINARY_OPFS_QUOTA")) throw error;
 						await store.prune();
 						await options.objectStore.put(file.object, file.bytes, signal ? { signal } : void 0);
 					}
@@ -5168,7 +5246,7 @@ function createOpfsBinaryBundleStore(options) {
 					DELETION_STORE
 				], "readwrite");
 				const manifests = transaction.objectStore(MANIFEST_STORE);
-				const manifestValues = await requestResult(manifests.getAll());
+				const manifestValues = await requestResult$1(manifests.getAll());
 				const previousValue = manifestValues.find((value) => manifestValid(value, normalized.key.key));
 				if (manifestValid(previousValue, normalized.key.key)) previous = previousValue;
 				const retained = manifestValues.filter((value) => manifestValid(value) && value.key !== normalized.key.key).sort((left, right) => left.lastAccessedAt - right.lastAccessedAt);
@@ -5184,13 +5262,13 @@ function createOpfsBinaryBundleStore(options) {
 					return true;
 				});
 				const intents = transaction.objectStore(INTENT_STORE);
-				const currentIntent = await requestResult(intents.get(token));
-				const committedState = await requestResult(transaction.objectStore(STATE_STORE).get(stateKey));
-				const committedEpoch = await requestResult(transaction.objectStore(STATE_STORE).get("epoch"));
+				const currentIntent = await requestResult$1(intents.get(token));
+				const committedState = await requestResult$1(transaction.objectStore(STATE_STORE).get(stateKey));
+				const committedEpoch = await requestResult$1(transaction.objectStore(STATE_STORE).get("epoch"));
 				const latestPersistentGeneration = committedState && typeof committedState === "object" ? committedState.value : void 0;
 				const latestEpoch = committedEpoch && typeof committedEpoch === "object" && Number.isSafeInteger(committedEpoch.value) ? Number(committedEpoch.value) : 0;
 				const deletionStore = transaction.objectStore(DELETION_STORE);
-				const deletionConflicts = await Promise.all(objects.map(({ key }) => requestResult(deletionStore.get(key))));
+				const deletionConflicts = await Promise.all(objects.map(({ key }) => requestResult$1(deletionStore.get(key))));
 				if (!currentIntent || currentIntent.token !== token || currentIntent.key !== normalized.key.key || currentIntent.generation !== persistentGeneration || currentIntent.epoch !== persistentEpoch || generations.get(normalized.key.key) !== currentGeneration || latestPersistentGeneration !== persistentGeneration || latestEpoch !== persistentEpoch || deletionConflicts.some((value) => value !== void 0)) {
 					transaction.abort();
 					throw abortError$3();
@@ -5213,7 +5291,7 @@ function createOpfsBinaryBundleStore(options) {
 				for (const candidate of evicted) manifests.delete(candidate.key);
 				manifests.put(manifest);
 				intents.delete(token);
-				const allIntents = await requestResult(intents.getAll());
+				const allIntents = await requestResult$1(intents.getAll());
 				const evictedKeys = new Set(evicted.map((candidate) => candidate.key));
 				const referencedObjects = new Set(manifest.files.map(({ object }) => object.key));
 				for (const candidate of retained) {
@@ -5237,7 +5315,7 @@ function createOpfsBinaryBundleStore(options) {
 					pendingByKey.set(descriptor.key, deletion);
 				}
 				committedDeletions = [...pendingByKey.values()];
-				await transactionComplete(transaction);
+				await transactionComplete$1(transaction);
 				await finishObjectDeletions(database, committedDeletions);
 				return Object.freeze({
 					namespace: normalized.key.namespace,
@@ -5266,13 +5344,13 @@ function createOpfsBinaryBundleStore(options) {
 			let manifest;
 			try {
 				const transaction = database.transaction(MANIFEST_STORE, "readonly");
-				manifest = await requestResult(transaction.objectStore(MANIFEST_STORE).get(key.key));
-				await transactionComplete(transaction);
+				manifest = await requestResult$1(transaction.objectStore(MANIFEST_STORE).get(key.key));
+				await transactionComplete$1(transaction);
 			} finally {
 				database.close();
 			}
-			if (manifest === void 0) throw storeError("ASSET_BINARY_BUNDLE_NOT_FOUND", "Binary bundle was not found.");
-			if (!manifestValid(manifest, key.key)) throw storeError("ASSET_BINARY_BUNDLE_CORRUPT", "Binary bundle manifest is corrupt.");
+			if (manifest === void 0) throw storeError("KVS_BINARY_BUNDLE_NOT_FOUND", "Binary bundle was not found.");
+			if (!manifestValid(manifest, key.key)) throw storeError("KVS_BINARY_BUNDLE_CORRUPT", "Binary bundle manifest is corrupt.");
 			const timestamp = now();
 			if (timestamp < manifest.lastAccessedAt || timestamp - manifest.lastAccessedAt > ttlMs) {
 				await deleteNormalized(key, {
@@ -5280,7 +5358,7 @@ function createOpfsBinaryBundleStore(options) {
 					epoch: manifest.epoch,
 					expiredAt: timestamp
 				});
-				throw storeError("ASSET_BINARY_BUNDLE_NOT_FOUND", "Binary bundle has expired.");
+				throw storeError("KVS_BINARY_BUNDLE_NOT_FOUND", "Binary bundle has expired.");
 			}
 			const files = [];
 			for (const file of manifest.files) {
@@ -5294,16 +5372,16 @@ function createOpfsBinaryBundleStore(options) {
 						bytes: result.bytes
 					}));
 				} catch (error) {
-					if (error instanceof Error && "code" in error && error.code === "ASSET_BINARY_OPFS_NOT_FOUND") throw error;
-					if (error instanceof Error && "code" in error && error.code === "ASSET_BINARY_OPFS_CORRUPT") throw error;
-					throw storeError("ASSET_BINARY_OPFS_READ_FAILED", "OPFS bundle read failed.", error);
+					if (error instanceof Error && "code" in error && error.code === "KVS_BINARY_OPFS_NOT_FOUND") throw error;
+					if (error instanceof Error && "code" in error && error.code === "KVS_BINARY_OPFS_CORRUPT") throw error;
+					throw storeError("KVS_BINARY_OPFS_READ_FAILED", "OPFS bundle read failed.", error);
 				}
 			}
 			const touchDatabase = await openDatabase();
 			try {
 				const transaction = touchDatabase.transaction(MANIFEST_STORE, "readwrite");
 				const manifests = transaction.objectStore(MANIFEST_STORE);
-				const current = await requestResult(manifests.get(key.key));
+				const current = await requestResult$1(manifests.get(key.key));
 				if (!manifestValid(current, key.key) || current.generation !== manifest.generation || current.epoch !== manifest.epoch) {
 					transaction.abort();
 					throw abortError$3();
@@ -5312,7 +5390,7 @@ function createOpfsBinaryBundleStore(options) {
 					...current,
 					lastAccessedAt: timestamp
 				});
-				await transactionComplete(transaction);
+				await transactionComplete$1(transaction);
 			} finally {
 				touchDatabase.close();
 			}
@@ -5343,16 +5421,16 @@ function createOpfsBinaryBundleStore(options) {
 			try {
 				const transaction = database.transaction(MANIFEST_STORE, "readwrite");
 				const manifests = transaction.objectStore(MANIFEST_STORE);
-				const value = await requestResult(manifests.get(key.key));
+				const value = await requestResult$1(manifests.get(key.key));
 				if (!manifestValid(value, key.key)) {
 					transaction.abort();
-					throw storeError("ASSET_BINARY_BUNDLE_NOT_FOUND", "Binary bundle was not found.");
+					throw storeError("KVS_BINARY_BUNDLE_NOT_FOUND", "Binary bundle was not found.");
 				}
 				manifests.put({
 					...value,
 					lastAccessedAt: now()
 				});
-				await transactionComplete(transaction);
+				await transactionComplete$1(transaction);
 			} finally {
 				database.close();
 			}
@@ -5366,10 +5444,10 @@ function createOpfsBinaryBundleStore(options) {
 					INTENT_STORE,
 					DELETION_STORE
 				], "readonly");
-				const values = await requestResult(transaction.objectStore(MANIFEST_STORE).getAll());
-				const intents = await requestResult(transaction.objectStore(INTENT_STORE).getAll());
-				const deletions = await requestResult(transaction.objectStore(DELETION_STORE).getAll());
-				await transactionComplete(transaction);
+				const values = await requestResult$1(transaction.objectStore(MANIFEST_STORE).getAll());
+				const intents = await requestResult$1(transaction.objectStore(INTENT_STORE).getAll());
+				const deletions = await requestResult$1(transaction.objectStore(DELETION_STORE).getAll());
+				await transactionComplete$1(transaction);
 				const manifests = values.filter((value) => manifestValid(value));
 				const objects = /* @__PURE__ */ new Map();
 				for (const manifest of manifests) for (const file of manifest.files) objects.set(file.object.key, file.object.size);
@@ -5402,8 +5480,8 @@ function createOpfsBinaryBundleStore(options) {
 			let manifests;
 			try {
 				const transaction = database.transaction(MANIFEST_STORE, "readonly");
-				const values = await requestResult(transaction.objectStore(MANIFEST_STORE).getAll());
-				await transactionComplete(transaction);
+				const values = await requestResult$1(transaction.objectStore(MANIFEST_STORE).getAll());
+				await transactionComplete$1(transaction);
 				manifests = values.filter((value) => manifestValid(value));
 			} finally {
 				database.close();
@@ -5440,12 +5518,12 @@ function createOpfsBinaryBundleStore(options) {
 					STATE_STORE,
 					DELETION_STORE
 				], "readwrite");
-				const completion = transactionComplete(clear);
-				const values = await requestResult(clear.objectStore(MANIFEST_STORE).getAll());
-				const intents = await requestResult(clear.objectStore(INTENT_STORE).getAll());
+				const completion = transactionComplete$1(clear);
+				const values = await requestResult$1(clear.objectStore(MANIFEST_STORE).getAll());
+				const intents = await requestResult$1(clear.objectStore(INTENT_STORE).getAll());
 				manifests = values.filter((value) => manifestValid(value));
 				const deletionStore = clear.objectStore(DELETION_STORE);
-				const existing = await requestResult(deletionStore.getAll());
+				const existing = await requestResult$1(deletionStore.getAll());
 				const byKey = new Map(existing.map((deletion) => [deletion.key, deletion]));
 				const activeIntentObjects = new Set(intents.flatMap(({ objects }) => objects.map(({ key }) => key)));
 				for (const manifest of manifests) for (const { object } of manifest.files) {
@@ -5461,7 +5539,7 @@ function createOpfsBinaryBundleStore(options) {
 				deletions = [...byKey.values()];
 				clear.objectStore(MANIFEST_STORE).clear();
 				const state = clear.objectStore(STATE_STORE);
-				const epochValue = await requestResult(state.get("epoch"));
+				const epochValue = await requestResult$1(state.get("epoch"));
 				const nextEpoch = epochValue && typeof epochValue === "object" && Number.isSafeInteger(epochValue.value) ? Number(epochValue.value) + 1 : 1;
 				state.clear();
 				state.put({
@@ -5488,8 +5566,8 @@ function createOpfsBinaryBundleStore(options) {
 	return Object.freeze(store);
 }
 //#endregion
-//#region src/binary-bundle-store.ts
-var DEFAULT_DATABASE_NAME$1 = "tw-asset-cache-binary-bundles-v1";
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-kvs@0.7.5/node_modules/@kubohiroya/turbowarp-kvs/dist/modules/binary-bundle-store.js
+var DEFAULT_DATABASE_NAME$3 = "tw-kvs-binary-bundles-v1";
 var DATABASE_VERSION$2 = 1;
 var BUNDLE_STORE$1 = "bundles";
 var METADATA_STORE$1 = "bundleMetadata";
@@ -5515,25 +5593,25 @@ function bundleError(code, message, cause) {
 	return error;
 }
 function abortError$2() {
-	const error = bundleError("ASSET_BINARY_BUNDLE_ABORTED", "Binary bundle operation was aborted.");
+	const error = bundleError("KVS_BINARY_BUNDLE_ABORTED", "Binary bundle operation was aborted.");
 	error.name = "AbortError";
 	return error;
 }
 function releasedError() {
-	return bundleError("ASSET_BINARY_BUNDLE_RELEASED", "The binary bundle store has been released.");
+	return bundleError("KVS_BINARY_BUNDLE_RELEASED", "The binary bundle store has been released.");
 }
 function assertNotAborted$2(signal) {
 	if (signal?.aborted) throw abortError$2();
 }
 function operationSignal$1(options) {
-	if (!options || typeof options !== "object" || Array.isArray(options)) throw bundleError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle operation options must be an object.");
+	if (!options || typeof options !== "object" || Array.isArray(options)) throw bundleError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle operation options must be an object.");
 	const signal = options.signal;
 	if (signal === void 0) return void 0;
-	if (!signal || typeof signal !== "object" || typeof signal.aborted !== "boolean" || typeof signal.addEventListener !== "function" || typeof signal.removeEventListener !== "function") throw bundleError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle AbortSignal is invalid.");
+	if (!signal || typeof signal !== "object" || typeof signal.aborted !== "boolean" || typeof signal.addEventListener !== "function" || typeof signal.removeEventListener !== "function") throw bundleError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle AbortSignal is invalid.");
 	return signal;
 }
 function requireString$1(value, label, maxLength) {
-	if (typeof value !== "string" || value.length === 0 || value.length > maxLength || value.includes("\0")) throw bundleError("ASSET_BINARY_BUNDLE_INPUT_INVALID", `${label} must be a non-empty string of at most ${maxLength} code units.`);
+	if (typeof value !== "string" || value.length === 0 || value.length > maxLength || value.includes("\0")) throw bundleError("KVS_BINARY_BUNDLE_INPUT_INVALID", `${label} must be a non-empty string of at most ${maxLength} code units.`);
 	return value;
 }
 function requireLimit$1(value, fallback, label, maximum = Number.MAX_SAFE_INTEGER) {
@@ -5543,7 +5621,7 @@ function requireLimit$1(value, fallback, label, maximum = Number.MAX_SAFE_INTEGE
 }
 function normalizeIntegrity$1(value, label) {
 	const integrity = requireString$1(value, label, 96);
-	if (!integrityIsCanonical$1(integrity)) throw bundleError("ASSET_BINARY_BUNDLE_INPUT_INVALID", `${label} must contain canonical SHA-256 hex or base64.`);
+	if (!integrityIsCanonical$1(integrity)) throw bundleError("KVS_BINARY_BUNDLE_INPUT_INVALID", `${label} must contain canonical SHA-256 hex or base64.`);
 	return integrity;
 }
 function integrityIsCanonical$1(value) {
@@ -5560,14 +5638,14 @@ function integrityIsCanonical$1(value) {
 }
 function safePath(value) {
 	const path = requireString$1(value, "binary bundle file path", MAX_PATH_LENGTH$1);
-	if (!pathIsSafe$1(path)) throw bundleError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle file path must be a safe relative path.");
+	if (!pathIsSafe$1(path)) throw bundleError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle file path must be a safe relative path.");
 	return path;
 }
 function pathIsSafe$1(path) {
 	return Boolean(path.length > 0 && path.length <= MAX_PATH_LENGTH$1 && !path.startsWith("/") && !path.startsWith("\\") && !path.includes("\\") && !path.split("/").some((part) => part.length === 0 || part === "." || part === ".."));
 }
 function normalizeKey$1(input) {
-	if (!input || typeof input !== "object" || Array.isArray(input)) throw bundleError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle key must be an object.");
+	if (!input || typeof input !== "object" || Array.isArray(input)) throw bundleError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle key must be an object.");
 	const namespace = requireString$1(input.namespace, "binary bundle namespace", MAX_NAMESPACE_LENGTH$1);
 	const name = requireString$1(input.name, "binary bundle name", MAX_NAME_LENGTH$1);
 	const integrity = normalizeIntegrity$1(input.integrity, "binary bundle integrity");
@@ -5586,7 +5664,7 @@ function normalizeKey$1(input) {
 function ownBytes$1(value) {
 	if (value instanceof ArrayBuffer) return new Uint8Array(value.slice(0));
 	if (value instanceof Uint8Array) return Uint8Array.from(value);
-	throw bundleError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle file bytes must be an ArrayBuffer or Uint8Array.");
+	throw bundleError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle file bytes must be an ArrayBuffer or Uint8Array.");
 }
 function toHex$1(bytes) {
 	return [...bytes].map((value) => value.toString(16).padStart(2, "0")).join("");
@@ -5599,7 +5677,7 @@ function toBase64$1(bytes) {
 async function verifyIntegrity$1(bytes, integrity, subtleCrypto) {
 	const digest = new Uint8Array(await subtleCrypto.digest("SHA-256", bytes));
 	const payload = integrity.slice(7);
-	if ((/^[0-9a-f]{64}$/u.test(payload) ? toHex$1(digest) : toBase64$1(digest)) !== payload) throw bundleError("ASSET_BINARY_BUNDLE_INTEGRITY_MISMATCH", "Binary bundle file integrity does not match its bytes.");
+	if ((/^[0-9a-f]{64}$/u.test(payload) ? toHex$1(digest) : toBase64$1(digest)) !== payload) throw bundleError("KVS_BINARY_BUNDLE_INTEGRITY_MISMATCH", "Binary bundle file integrity does not match its bytes.");
 }
 function metadataIsValid(value, key) {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -5631,9 +5709,9 @@ function storedRecordIsValid(value, metadata, key) {
 }
 function mappedStoreError(error, operation, signal) {
 	if (signal?.aborted || error instanceof DOMException && error.name === "AbortError") return abortError$2();
-	if (error instanceof Error && "code" in error && typeof error.code === "string" && error.code.startsWith("ASSET_BINARY_BUNDLE_")) return error;
-	if (error instanceof DOMException && error.name === "QuotaExceededError") return bundleError("ASSET_BINARY_BUNDLE_QUOTA_EXCEEDED", `Binary bundle ${operation} exceeded IndexedDB quota.`, error);
-	return bundleError("ASSET_BINARY_BUNDLE_TRANSACTION_FAILED", `Binary bundle ${operation} transaction failed.`, error);
+	if (error instanceof Error && "code" in error && typeof error.code === "string" && error.code.startsWith("KVS_BINARY_BUNDLE_")) return error;
+	if (error instanceof DOMException && error.name === "QuotaExceededError") return bundleError("KVS_BINARY_BUNDLE_QUOTA_EXCEEDED", `Binary bundle ${operation} exceeded IndexedDB quota.`, error);
+	return bundleError("KVS_BINARY_BUNDLE_TRANSACTION_FAILED", `Binary bundle ${operation} transaction failed.`, error);
 }
 function publicRegistration(key, files, totalBytes) {
 	return Object.freeze({
@@ -5655,7 +5733,7 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 	if (!options || typeof options !== "object" || Array.isArray(options)) throw new TypeError("Binary bundle store options must be an object.");
 	const indexedDB = options.indexedDB ?? globalThis.indexedDB;
 	const subtleCrypto = options.subtleCrypto ?? globalThis.crypto?.subtle;
-	const databaseName = requireString$1(options.databaseName ?? DEFAULT_DATABASE_NAME$1, "binary bundle databaseName", MAX_DATABASE_NAME_LENGTH$3);
+	const databaseName = requireString$1(options.databaseName ?? DEFAULT_DATABASE_NAME$3, "binary bundle databaseName", MAX_DATABASE_NAME_LENGTH$3);
 	const now = options.now ?? Date.now;
 	if (typeof now !== "function") throw new TypeError("now must be a function.");
 	const limits = {
@@ -5731,10 +5809,10 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 			},
 			rejectArrival: () => released ? releasedError() : null,
 			errors: {
-				unavailable: () => bundleError("ASSET_BINARY_BUNDLE_INDEXEDDB_UNAVAILABLE", "IndexedDB is not available for the binary bundle store."),
-				openThrew: (cause) => bundleError("ASSET_BINARY_BUNDLE_INDEXEDDB_UNAVAILABLE", "The binary bundle IndexedDB database could not be opened.", cause),
-				requestFailed: (cause) => bundleError("ASSET_BINARY_BUNDLE_INDEXEDDB_UNAVAILABLE", "The binary bundle IndexedDB open request failed.", cause),
-				blocked: () => bundleError("ASSET_BINARY_BUNDLE_INDEXEDDB_BLOCKED", "The binary bundle IndexedDB open request was blocked.")
+				unavailable: () => bundleError("KVS_BINARY_BUNDLE_INDEXEDDB_UNAVAILABLE", "IndexedDB is not available for the binary bundle store."),
+				openThrew: (cause) => bundleError("KVS_BINARY_BUNDLE_INDEXEDDB_UNAVAILABLE", "The binary bundle IndexedDB database could not be opened.", cause),
+				requestFailed: (cause) => bundleError("KVS_BINARY_BUNDLE_INDEXEDDB_UNAVAILABLE", "The binary bundle IndexedDB open request failed.", cause),
+				blocked: () => bundleError("KVS_BINARY_BUNDLE_INDEXEDDB_BLOCKED", "The binary bundle IndexedDB open request was blocked.")
 			}
 		});
 	}
@@ -5763,22 +5841,22 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 	}
 	async function normalizeFiles(input, signal) {
 		const key = normalizeKey$1(input);
-		if (!Array.isArray(input.files) || input.files.length === 0) throw bundleError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle files must be a non-empty array.");
-		if (input.files.length > limits.maxFilesPerBundle) throw bundleError("ASSET_BINARY_BUNDLE_LIMIT_EXCEEDED", "Binary bundle exceeds maxFilesPerBundle.");
+		if (!Array.isArray(input.files) || input.files.length === 0) throw bundleError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Binary bundle files must be a non-empty array.");
+		if (input.files.length > limits.maxFilesPerBundle) throw bundleError("KVS_BINARY_BUNDLE_LIMIT_EXCEEDED", "Binary bundle exceeds maxFilesPerBundle.");
 		const paths = /* @__PURE__ */ new Set();
 		const files = [];
 		let totalBytes = 0;
 		for (const inputFile of input.files) {
 			assertNotAborted$2(signal);
-			if (!inputFile || typeof inputFile !== "object" || Array.isArray(inputFile)) throw bundleError("ASSET_BINARY_BUNDLE_INPUT_INVALID", "Each binary bundle file must be an object.");
+			if (!inputFile || typeof inputFile !== "object" || Array.isArray(inputFile)) throw bundleError("KVS_BINARY_BUNDLE_INPUT_INVALID", "Each binary bundle file must be an object.");
 			const path = safePath(inputFile.path);
-			if (paths.has(path)) throw bundleError("ASSET_BINARY_BUNDLE_INPUT_INVALID", `Binary bundle contains a duplicate path: ${path}`);
+			if (paths.has(path)) throw bundleError("KVS_BINARY_BUNDLE_INPUT_INVALID", `Binary bundle contains a duplicate path: ${path}`);
 			paths.add(path);
 			const bytes = ownBytes$1(inputFile.bytes);
-			if (!Number.isSafeInteger(inputFile.size) || Number(inputFile.size) !== bytes.byteLength) throw bundleError("ASSET_BINARY_BUNDLE_INPUT_INVALID", `Binary bundle file size does not match: ${path}`);
+			if (!Number.isSafeInteger(inputFile.size) || Number(inputFile.size) !== bytes.byteLength) throw bundleError("KVS_BINARY_BUNDLE_INPUT_INVALID", `Binary bundle file size does not match: ${path}`);
 			const integrity = normalizeIntegrity$1(inputFile.integrity, `integrity for ${path}`);
 			totalBytes += bytes.byteLength;
-			if (!Number.isSafeInteger(totalBytes) || totalBytes > limits.maxBundleBytes) throw bundleError("ASSET_BINARY_BUNDLE_LIMIT_EXCEEDED", "Binary bundle exceeds maxBundleBytes.");
+			if (!Number.isSafeInteger(totalBytes) || totalBytes > limits.maxBundleBytes) throw bundleError("KVS_BINARY_BUNDLE_LIMIT_EXCEEDED", "Binary bundle exceeds maxBundleBytes.");
 			files.push({
 				path,
 				size: bytes.byteLength,
@@ -5786,8 +5864,8 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 				bytes
 			});
 		}
-		if (totalBytes > limits.maxStoreBytes) throw bundleError("ASSET_BINARY_BUNDLE_LIMIT_EXCEEDED", "Binary bundle exceeds maxStoreBytes.");
-		if (!subtleCrypto || typeof subtleCrypto.digest !== "function") throw bundleError("ASSET_BINARY_BUNDLE_CRYPTO_UNAVAILABLE", "SHA-256 is not available for binary bundle verification.");
+		if (totalBytes > limits.maxStoreBytes) throw bundleError("KVS_BINARY_BUNDLE_LIMIT_EXCEEDED", "Binary bundle exceeds maxStoreBytes.");
+		if (!subtleCrypto || typeof subtleCrypto.digest !== "function") throw bundleError("KVS_BINARY_BUNDLE_CRYPTO_UNAVAILABLE", "SHA-256 is not available for binary bundle verification.");
 		for (const file of files) {
 			assertNotAborted$2(signal);
 			await verifyWithCancellation(file.bytes, file.integrity, signal);
@@ -5936,7 +6014,7 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 				}
 			};
 			try {
-				await transactionComplete(transaction);
+				await transactionComplete$1(transaction);
 			} catch (error) {
 				throw mappedStoreError(operationError ?? error, "put", signal);
 			}
@@ -5963,7 +6041,7 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 				metadataStore.delete(key);
 			};
 			try {
-				await transactionComplete(transaction);
+				await transactionComplete$1(transaction);
 			} catch (error) {
 				throw mappedStoreError(error, "conditional delete");
 			}
@@ -5989,7 +6067,7 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 				});
 			};
 			try {
-				await transactionComplete(transaction);
+				await transactionComplete$1(transaction);
 			} catch (error) {
 				throw mappedStoreError(error, "touch");
 			}
@@ -6018,9 +6096,9 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 			const metadataRequest = transaction.objectStore(METADATA_STORE$1).get(key.key);
 			try {
 				[bundle, metadata] = await Promise.all([
-					requestResult(bundleRequest),
-					requestResult(metadataRequest),
-					transactionComplete(transaction)
+					requestResult$1(bundleRequest),
+					requestResult$1(metadataRequest),
+					transactionComplete$1(transaction)
 				]);
 			} catch (error) {
 				throw mappedStoreError(error, "get", signal);
@@ -6031,17 +6109,17 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 			database.close();
 		}
 		ensureGeneration(key.key, generation);
-		if (bundle === void 0 && metadata === void 0) throw bundleError("ASSET_BINARY_BUNDLE_NOT_FOUND", "Binary bundle was not found.");
+		if (bundle === void 0 && metadata === void 0) throw bundleError("KVS_BINARY_BUNDLE_NOT_FOUND", "Binary bundle was not found.");
 		if (!metadataIsValid(metadata, key.key) || !storedRecordIsValid(bundle, metadata, key.key)) {
 			if (metadataIsValid(metadata, key.key)) await deleteIfToken(key.key, metadata.writeToken);
-			throw bundleError("ASSET_BINARY_BUNDLE_CORRUPT", "Binary bundle record is incomplete or corrupt.");
+			throw bundleError("KVS_BINARY_BUNDLE_CORRUPT", "Binary bundle record is incomplete or corrupt.");
 		}
 		const currentTime = now();
 		if (currentTime < metadata.lastAccessedAt || currentTime - metadata.lastAccessedAt > limits.ttlMs) {
 			await deleteIfToken(key.key, metadata.writeToken);
-			throw bundleError("ASSET_BINARY_BUNDLE_NOT_FOUND", "Binary bundle has expired.");
+			throw bundleError("KVS_BINARY_BUNDLE_NOT_FOUND", "Binary bundle has expired.");
 		}
-		if (!subtleCrypto || typeof subtleCrypto.digest !== "function") throw bundleError("ASSET_BINARY_BUNDLE_CRYPTO_UNAVAILABLE", "SHA-256 is not available for binary bundle verification.");
+		if (!subtleCrypto || typeof subtleCrypto.digest !== "function") throw bundleError("KVS_BINARY_BUNDLE_CRYPTO_UNAVAILABLE", "SHA-256 is not available for binary bundle verification.");
 		const files = [];
 		try {
 			for (const file of bundle.files) {
@@ -6057,7 +6135,7 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 				}));
 			}
 		} catch (error) {
-			if (error instanceof Error && "code" in error && error.code === "ASSET_BINARY_BUNDLE_INTEGRITY_MISMATCH") await deleteIfToken(key.key, metadata.writeToken);
+			if (error instanceof Error && "code" in error && error.code === "KVS_BINARY_BUNDLE_INTEGRITY_MISMATCH") await deleteIfToken(key.key, metadata.writeToken);
 			throw error;
 		}
 		ensureGeneration(key.key, generation);
@@ -6090,7 +6168,7 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 			transaction.objectStore(BUNDLE_STORE$1).delete(key.key);
 			transaction.objectStore(METADATA_STORE$1).delete(key.key);
 			try {
-				await transactionComplete(transaction);
+				await transactionComplete$1(transaction);
 			} catch (error) {
 				throw mappedStoreError(error, "delete", signal);
 			}
@@ -6106,7 +6184,7 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 		assertNotAborted$2(operationSignal$1(operationOptions));
 		const key = normalizeKey$1(input);
 		const metadata = (await metadataRecords()).find((record) => record.key === key.key);
-		if (!metadata) throw bundleError("ASSET_BINARY_BUNDLE_NOT_FOUND", "Binary bundle was not found.");
+		if (!metadata) throw bundleError("KVS_BINARY_BUNDLE_NOT_FOUND", "Binary bundle was not found.");
 		await touch(key.key, metadata.writeToken);
 	}
 	async function metadataRecords() {
@@ -6114,8 +6192,8 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 		const database = await openDatabase();
 		try {
 			const transaction = database.transaction(METADATA_STORE$1, "readonly");
-			const values = await requestResult(transaction.objectStore(METADATA_STORE$1).getAll());
-			await transactionComplete(transaction);
+			const values = await requestResult$1(transaction.objectStore(METADATA_STORE$1).getAll());
+			await transactionComplete$1(transaction);
 			return values.filter((value) => Boolean(value && typeof value === "object" && metadataIsValid(value, String(value.key))));
 		} finally {
 			database.close();
@@ -6128,7 +6206,7 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 			const transaction = database.transaction([BUNDLE_STORE$1, METADATA_STORE$1], "readwrite");
 			transaction.objectStore(BUNDLE_STORE$1).clear();
 			transaction.objectStore(METADATA_STORE$1).clear();
-			await transactionComplete(transaction);
+			await transactionComplete$1(transaction);
 		} catch (error) {
 			throw mappedStoreError(error, "clear");
 		} finally {
@@ -6204,21 +6282,21 @@ function createIndexedDBBinaryBundleStore(options = {}) {
 	});
 }
 function errorCode$1(error) {
-	return error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "ASSET_BINARY_OPFS_OPEN_FAILED";
+	return error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "KVS_BINARY_OPFS_OPEN_FAILED";
 }
 function fallbackEligible$1(error) {
 	return (/* @__PURE__ */ new Set([
-		"ASSET_BINARY_OPFS_UNSUPPORTED",
-		"ASSET_BINARY_OPFS_INSECURE_CONTEXT",
-		"ASSET_BINARY_OPFS_OPEN_FAILED",
-		"ASSET_BINARY_OPFS_QUOTA"
+		"KVS_BINARY_OPFS_UNSUPPORTED",
+		"KVS_BINARY_OPFS_INSECURE_CONTEXT",
+		"KVS_BINARY_OPFS_OPEN_FAILED",
+		"KVS_BINARY_OPFS_QUOTA"
 	])).has(errorCode$1(error));
 }
 /**
 * Create a binary bundle store whose backend is selected once, before its first operation.
 * IndexedDB remains the default so existing consumers keep the previous behavior.
 */
-function createBinaryBundleStore(options = {}) {
+function createBinaryBundleStore$1(options = {}) {
 	if (!options || typeof options !== "object" || Array.isArray(options)) throw new TypeError("Binary bundle store options must be an object.");
 	const policy = options.backendPolicy ?? "indexeddb";
 	if (!(/* @__PURE__ */ new Set([
@@ -6236,14 +6314,14 @@ function createBinaryBundleStore(options = {}) {
 		selection ??= (async () => {
 			if (released) throw releasedError();
 			try {
-				if (globalThis.isSecureContext === false && !options.opfs?.rootDirectory) throw bundleError("ASSET_BINARY_OPFS_INSECURE_CONTEXT", "OPFS requires a secure context.");
+				if (globalThis.isSecureContext === false && !options.opfs?.rootDirectory) throw bundleError("KVS_BINARY_OPFS_INSECURE_CONTEXT", "OPFS requires a secure context.");
 				const objectSubtleCrypto = options.opfs?.subtleCrypto ?? options.subtleCrypto;
 				const opfsStore = createOpfsBinaryBundleStore({
-					objectStore: createOpfsBinaryObjectStore({
+					objectStore: createOpfsBinaryObjectStore$1({
 						...options.opfs,
 						...objectSubtleCrypto ? { subtleCrypto: objectSubtleCrypto } : {}
 					}),
-					databaseName: options.opfsMetadataDatabaseName ?? `${options.databaseName ?? DEFAULT_DATABASE_NAME$1}-opfs-metadata`,
+					databaseName: options.opfsMetadataDatabaseName ?? `${options.databaseName ?? DEFAULT_DATABASE_NAME$3}-opfs-metadata`,
 					...options.indexedDB ? { indexedDB: options.indexedDB } : {},
 					...options.subtleCrypto ? { subtleCrypto: options.subtleCrypto } : {},
 					...options.now ? { now: options.now } : {},
@@ -6269,7 +6347,7 @@ function createBinaryBundleStore(options = {}) {
 					backendPolicy: "indexeddb"
 				});
 				warning = Object.freeze({
-					code: "ASSET_BINARY_BACKEND_FALLBACK",
+					code: "KVS_BINARY_BACKEND_FALLBACK",
 					causeCode: errorCode$1(error)
 				});
 				selected = "indexeddb";
@@ -6314,6 +6392,119 @@ function createBinaryBundleStore(options = {}) {
 			if (selectedStore) await selectedStore.release();
 			else if (selection) await (await selection.catch(() => null))?.release();
 		}
+	});
+}
+var OPFS_DIRECTORY = "tw-asset-cache";
+var KVS_OPFS_DIRECTORY = "tw-kvs";
+function isObject(value) {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function assetCode(code) {
+	return code.replace(/^KVS_(?=(?:SESSION_)?BINARY_)/u, "ASSET_");
+}
+/** Renames KVS error codes, including nested causes. Errors raised by the host's source stay as is. */
+function createErrorTranslator() {
+	const hostErrors = /* @__PURE__ */ new WeakSet();
+	const translated = /* @__PURE__ */ new WeakMap();
+	const translate = (error) => {
+		if (!(error instanceof Error) || hostErrors.has(error)) return error;
+		const known = translated.get(error);
+		if (known) return known;
+		const code = "code" in error && typeof error.code === "string" ? error.code : void 0;
+		const cause = translate(error.cause);
+		const errors = error instanceof AggregateError ? error.errors.map(translate) : void 0;
+		if (!(code !== void 0 && assetCode(code) !== code || cause !== error.cause || errors?.some((item, index) => item !== error.errors[index]))) return error;
+		const init = cause === void 0 ? void 0 : { cause };
+		const result = errors ? new AggregateError(errors, error.message, init) : new Error(error.message, init);
+		if (result.name !== error.name) result.name = error.name;
+		if (error.stack) result.stack = error.stack;
+		if (code !== void 0) Object.defineProperty(result, "code", {
+			value: assetCode(code),
+			enumerable: true
+		});
+		translated.set(error, result);
+		return result;
+	};
+	return {
+		translate,
+		runSync(operation) {
+			try {
+				return operation();
+			} catch (error) {
+				throw translate(error);
+			}
+		},
+		async run(operation) {
+			try {
+				return await operation();
+			} catch (error) {
+				throw translate(error);
+			}
+		},
+		async host(operation) {
+			try {
+				return await operation();
+			} catch (error) {
+				if (isObject(error)) hostErrors.add(error);
+				throw error;
+			}
+		}
+	};
+}
+function assetBackendWarning(warning) {
+	return Object.freeze({
+		code: "ASSET_BINARY_BACKEND_FALLBACK",
+		causeCode: assetCode(warning.causeCode)
+	});
+}
+/** Maps the product directory KVS opens at the OPFS root onto the one Asset Cache has always used. */
+function assetCacheRoot(root) {
+	return { getDirectoryHandle: (name, options) => root.getDirectoryHandle(name === KVS_OPFS_DIRECTORY ? OPFS_DIRECTORY : name, options) };
+}
+function kvsOpfsOptions(options = {}) {
+	if (!isObject(options)) return options;
+	if (options.rootDirectory) return {
+		...options,
+		rootDirectory: assetCacheRoot(options.rootDirectory)
+	};
+	return {
+		...options,
+		storage: { async getDirectory() {
+			const root = await (options.storage ?? globalThis.navigator?.storage)?.getDirectory();
+			return root ? assetCacheRoot(root) : root;
+		} }
+	};
+}
+//#endregion
+//#region src/binary-bundle-store.ts
+/**
+* Create a binary bundle store whose backend is selected once, before its first operation.
+* IndexedDB remains the default so existing consumers keep the previous behavior.
+*/
+function createBinaryBundleStore(options = {}) {
+	const errors = createErrorTranslator();
+	const store = errors.runSync(() => createBinaryBundleStore$1(isObject(options) ? {
+		...options,
+		databaseName: options.databaseName ?? "tw-asset-cache-binary-bundles-v1",
+		opfs: kvsOpfsOptions(options.opfs)
+	} : options));
+	return Object.freeze({
+		put: (input, operationOptions) => errors.run(() => store.put(input, operationOptions)),
+		get: (input, operationOptions) => errors.run(() => store.get(input, operationOptions)),
+		delete: (input, operationOptions) => errors.run(() => store.delete(input, operationOptions)),
+		touch: (input, operationOptions) => errors.run(() => store.touch(input, operationOptions)),
+		getStats: () => errors.run(() => store.getStats()),
+		prune: () => errors.run(() => store.prune()),
+		clear: () => errors.run(() => store.clear()),
+		getBackendStatus() {
+			const { policy, selected, warning } = store.getBackendStatus();
+			return Object.freeze({
+				policy,
+				selected,
+				...warning ? { warning: assetBackendWarning(warning) } : {}
+			});
+		},
+		release: () => errors.run(() => store.release())
 	});
 }
 //#endregion
@@ -6368,7 +6559,7 @@ var StoryCacheCatalog = class {
 		this.#now = now;
 	}
 	async #open() {
-		return await openIndexedDB({
+		return await openIndexedDB$1({
 			factory: this.#indexedDB,
 			name: CATALOG_DATABASE_NAME,
 			version: CATALOG_DATABASE_VERSION,
@@ -6432,7 +6623,7 @@ var StoryCacheCatalog = class {
 				transaction.objectStore(LEASE_STORE).put(lease);
 			};
 			try {
-				await transactionComplete(transaction);
+				await transactionComplete$2(transaction);
 			} catch (error) {
 				throw semanticError ?? error;
 			}
@@ -6488,7 +6679,7 @@ var StoryCacheCatalog = class {
 			await Promise.all([
 				cursorComplete,
 				leasesComplete,
-				transactionComplete(transaction)
+				transactionComplete$2(transaction)
 			]);
 			records.sort((left, right) => left.lastAccessedAt - right.lastAccessedAt || left.databaseName.localeCompare(right.databaseName, "en-US"));
 			return Object.freeze(records.map((record) => publicInfo(record, activeDatabases.has(record.databaseName))));
@@ -6512,7 +6703,7 @@ var StoryCacheCatalog = class {
 				if (isLeaseRecord(cursor.value) && cursor.value.databaseName === databaseName) cursor.delete();
 				cursor.continue();
 			};
-			await transactionComplete(transaction);
+			await transactionComplete$2(transaction);
 		} finally {
 			database.close();
 		}
@@ -6567,7 +6758,7 @@ var StoryCacheCatalog = class {
 				cursor.continue();
 			};
 			try {
-				await transactionComplete(transaction);
+				await transactionComplete$2(transaction);
 			} catch (error) {
 				throw semanticError ?? error;
 			}
@@ -6590,7 +6781,7 @@ var StoryCacheCatalog = class {
 					updatedAt: this.#now()
 				});
 			};
-			await transactionComplete(transaction);
+			await transactionComplete$2(transaction);
 		} finally {
 			database.close();
 		}
@@ -6637,7 +6828,7 @@ var StoryCacheCatalog = class {
 		try {
 			const transaction = database.transaction(LEASE_STORE, "readwrite");
 			transaction.objectStore(LEASE_STORE).delete(`${databaseName}:${token}`);
-			await transactionComplete(transaction);
+			await transactionComplete$2(transaction);
 		} finally {
 			database.close();
 		}
@@ -6908,7 +7099,7 @@ var IndexedDBVerifiedRemoteStore = class {
 		this.#identityStored = false;
 	}
 	async #open() {
-		const database = await openIndexedDB({
+		const database = await openIndexedDB$1({
 			factory: this.#indexedDB,
 			name: this.#databaseName,
 			version: DATABASE_VERSION$1,
@@ -6943,7 +7134,7 @@ var IndexedDBVerifiedRemoteStore = class {
 			throw cacheError("ASSET_CACHE_IDENTITY_WRITE_FAILED", "Cache identity metadata could not be written.", error);
 		}
 		try {
-			await transactionComplete(transaction);
+			await transactionComplete$2(transaction);
 		} catch (error) {
 			database.close();
 			throw error;
@@ -6958,9 +7149,9 @@ var IndexedDBVerifiedRemoteStore = class {
 			const entryRequest = transaction.objectStore(ENTRY_STORE).get(key);
 			const metadataRequest = transaction.objectStore(METADATA_STORE).get(key);
 			const [entry, metadata] = await Promise.all([
-				requestResult(entryRequest),
-				requestResult(metadataRequest),
-				transactionComplete(transaction)
+				requestResult$2(entryRequest),
+				requestResult$2(metadataRequest),
+				transactionComplete$2(transaction)
 			]);
 			return entry === void 0 && metadata === void 0 ? null : {
 				key,
@@ -6978,9 +7169,9 @@ var IndexedDBVerifiedRemoteStore = class {
 			const entryKeyRequest = transaction.objectStore(ENTRY_STORE).getKey(key);
 			const metadataRequest = transaction.objectStore(METADATA_STORE).get(key);
 			const [entryKey, metadata] = await Promise.all([
-				requestResult(entryKeyRequest),
-				requestResult(metadataRequest),
-				transactionComplete(transaction)
+				requestResult$2(entryKeyRequest),
+				requestResult$2(metadataRequest),
+				transactionComplete$2(transaction)
 			]);
 			if (entryKey === void 0 && metadata === void 0) return null;
 			return {
@@ -7057,7 +7248,7 @@ var IndexedDBVerifiedRemoteStore = class {
 				decide();
 			};
 			try {
-				await transactionComplete(transaction);
+				await transactionComplete$2(transaction);
 				completed = true;
 			} catch (error) {
 				if (signal?.aborted) throw abortError$1();
@@ -7084,7 +7275,7 @@ var IndexedDBVerifiedRemoteStore = class {
 					lastValidatedAt: validatedAt
 				});
 			};
-			await transactionComplete(transaction);
+			await transactionComplete$2(transaction);
 		} finally {
 			database.close();
 		}
@@ -7140,7 +7331,7 @@ var IndexedDBVerifiedRemoteStore = class {
 					cursor.continue();
 				};
 			});
-			await Promise.all([cursorFinished, transactionComplete(transaction)]);
+			await Promise.all([cursorFinished, transactionComplete$2(transaction)]);
 			return {
 				records,
 				nextKey,
@@ -7185,7 +7376,7 @@ var IndexedDBVerifiedRemoteStore = class {
 					cursor.continue();
 				};
 			});
-			await Promise.all([cursorFinished, transactionComplete(transaction)]);
+			await Promise.all([cursorFinished, transactionComplete$2(transaction)]);
 			return records;
 		} finally {
 			database.close();
@@ -7254,7 +7445,7 @@ var IndexedDBVerifiedRemoteStore = class {
 					deleteIfStillCandidate();
 				};
 			}
-			await transactionComplete(transaction);
+			await transactionComplete$2(transaction);
 			return {
 				entries: removedEntries,
 				bytes: removedBytes
@@ -7283,7 +7474,7 @@ var IndexedDBVerifiedRemoteStore = class {
 			};
 			transaction.objectStore(ENTRY_STORE).clear();
 			transaction.objectStore(METADATA_STORE).clear();
-			await transactionComplete(transaction);
+			await transactionComplete$2(transaction);
 			return revision;
 		} finally {
 			database.close();
@@ -7294,7 +7485,7 @@ var IndexedDBVerifiedRemoteStore = class {
 		try {
 			const transaction = database.transaction(INFO_STORE, "readonly");
 			const request = transaction.objectStore(INFO_STORE).get("revision");
-			const [result] = await Promise.all([requestResult(request), transactionComplete(transaction)]);
+			const [result] = await Promise.all([requestResult$2(request), transactionComplete$2(transaction)]);
 			return revisionValue(result);
 		} finally {
 			database.close();
@@ -7305,7 +7496,7 @@ var IndexedDBVerifiedRemoteStore = class {
 		try {
 			const transaction = database.transaction(INFO_STORE, "readonly");
 			const request = transaction.objectStore(INFO_STORE).get("cleanup");
-			const [result] = await Promise.all([requestResult(request), transactionComplete(transaction)]);
+			const [result] = await Promise.all([requestResult$2(request), transactionComplete$2(transaction)]);
 			if (!result || typeof result !== "object" || Array.isArray(result)) return null;
 			const candidate = result;
 			if (candidate.key !== "cleanup" || !Number.isFinite(candidate.lastCleanupAt) || !Number.isSafeInteger(candidate.removedEntries) || Number(candidate.removedEntries) < 0 || !Number.isSafeInteger(candidate.removedBytes) || Number(candidate.removedBytes) < 0) return null;
@@ -7319,7 +7510,7 @@ var IndexedDBVerifiedRemoteStore = class {
 		try {
 			const transaction = database.transaction(INFO_STORE, "readwrite");
 			transaction.objectStore(INFO_STORE).put(record);
-			await transactionComplete(transaction);
+			await transactionComplete$2(transaction);
 		} finally {
 			database.close();
 		}
@@ -7915,8 +8106,8 @@ function createVerifiedRemoteBinaryCache(options = {}) {
 	});
 }
 //#endregion
-//#region src/session-binary-backing.ts
-var DEFAULT_DATABASE_NAME = "tw-asset-cache-session-binary-v1";
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-kvs@0.7.5/node_modules/@kubohiroya/turbowarp-kvs/dist/modules/session-binary-backing.js
+var DEFAULT_DATABASE_NAME$2 = "tw-kvs-session-binary-v1";
 var DATABASE_VERSION = 1;
 var SESSION_STORE = "sessions";
 var BUNDLE_STORE = "sessionBinaryBundles";
@@ -7947,7 +8138,7 @@ function errorCode(error) {
 	return error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "";
 }
 function abortError(cause) {
-	const error = sessionError("ASSET_SESSION_BINARY_ABORTED", "Session binary backing operation was aborted.", cause);
+	const error = sessionError("KVS_SESSION_BINARY_ABORTED", "Session binary backing operation was aborted.", cause);
 	error.name = "AbortError";
 	return error;
 }
@@ -7955,15 +8146,15 @@ function assertNotAborted(signal) {
 	if (signal?.aborted) throw abortError(signal.reason);
 }
 function requireRecord(value, label) {
-	if (!value || typeof value !== "object" || Array.isArray(value)) throw sessionError("ASSET_SESSION_BINARY_INPUT_INVALID", `${label} must be an object.`);
+	if (!value || typeof value !== "object" || Array.isArray(value)) throw sessionError("KVS_SESSION_BINARY_INPUT_INVALID", `${label} must be an object.`);
 	return value;
 }
 function requireSourceRecord(value, label) {
-	if (!value || typeof value !== "object" || Array.isArray(value)) throw sessionError("ASSET_SESSION_BINARY_SOURCE_INVALID", `${label} must be an object.`);
+	if (!value || typeof value !== "object" || Array.isArray(value)) throw sessionError("KVS_SESSION_BINARY_SOURCE_INVALID", `${label} must be an object.`);
 	return value;
 }
 function requireString(value, label, maxLength) {
-	if (typeof value !== "string" || value.length === 0 || value.length > maxLength || value.includes("\0")) throw sessionError("ASSET_SESSION_BINARY_INPUT_INVALID", `${label} must be a non-empty string of at most ${maxLength} code units.`);
+	if (typeof value !== "string" || value.length === 0 || value.length > maxLength || value.includes("\0")) throw sessionError("KVS_SESSION_BINARY_INPUT_INVALID", `${label} must be a non-empty string of at most ${maxLength} code units.`);
 	return value;
 }
 function requireLimit(value, fallback, label) {
@@ -7973,7 +8164,7 @@ function requireLimit(value, fallback, label) {
 }
 function currentTime(now) {
 	const value = now();
-	if (!Number.isSafeInteger(value) || value < 0) throw sessionError("ASSET_SESSION_BINARY_CLOCK_INVALID", "Session binary backing clock must return a non-negative safe integer.");
+	if (!Number.isSafeInteger(value) || value < 0) throw sessionError("KVS_SESSION_BINARY_CLOCK_INVALID", "Session binary backing clock must return a non-negative safe integer.");
 	return value;
 }
 function isLowerHexSha256(value) {
@@ -8002,7 +8193,7 @@ function integrityIsCanonical(value) {
 }
 function normalizeIntegrity(value, label) {
 	const integrity = requireString(value, label, 96);
-	if (!integrityIsCanonical(integrity)) throw sessionError("ASSET_SESSION_BINARY_INPUT_INVALID", `${label} must contain canonical SHA-256 hex or base64.`);
+	if (!integrityIsCanonical(integrity)) throw sessionError("KVS_SESSION_BINARY_INPUT_INVALID", `${label} must contain canonical SHA-256 hex or base64.`);
 	return integrity;
 }
 function pathIsSafe(path) {
@@ -8010,7 +8201,7 @@ function pathIsSafe(path) {
 }
 function normalizePath(value) {
 	const path = requireString(value, "session binary file path", MAX_PATH_LENGTH);
-	if (!pathIsSafe(path)) throw sessionError("ASSET_SESSION_BINARY_INPUT_INVALID", "Session binary file path must be a safe relative path.");
+	if (!pathIsSafe(path)) throw sessionError("KVS_SESSION_BINARY_INPUT_INVALID", "Session binary file path must be a safe relative path.");
 	return path;
 }
 function lookupKey(namespace, name, integrity) {
@@ -8035,7 +8226,7 @@ function normalizeKey(input) {
 function normalizeFileRegistration(value) {
 	const file = requireRecord(value, "session binary file descriptor");
 	const path = normalizePath(file.path);
-	if (!Number.isSafeInteger(file.size) || Number(file.size) < 0) throw sessionError("ASSET_SESSION_BINARY_INPUT_INVALID", `Session binary file size is invalid: ${path}`);
+	if (!Number.isSafeInteger(file.size) || Number(file.size) < 0) throw sessionError("KVS_SESSION_BINARY_INPUT_INVALID", `Session binary file size is invalid: ${path}`);
 	return {
 		path,
 		size: Number(file.size),
@@ -8045,11 +8236,11 @@ function normalizeFileRegistration(value) {
 function ownBytes(value) {
 	if (value instanceof ArrayBuffer) return new Uint8Array(value.slice(0));
 	if (value instanceof Uint8Array) return Uint8Array.from(value);
-	throw sessionError("ASSET_SESSION_BINARY_SOURCE_INVALID", "Session binary source bytes must be an ArrayBuffer or Uint8Array.");
+	throw sessionError("KVS_SESSION_BINARY_SOURCE_INVALID", "Session binary source bytes must be an ArrayBuffer or Uint8Array.");
 }
 function normalizeOptions(options) {
 	requireRecord(options, "session binary backing options");
-	const databaseName = requireString(options.databaseName ?? DEFAULT_DATABASE_NAME, "session binary database name", MAX_DATABASE_NAME_LENGTH);
+	const databaseName = requireString(options.databaseName ?? DEFAULT_DATABASE_NAME$2, "session binary database name", MAX_DATABASE_NAME_LENGTH);
 	const leaseTtlMs = requireLimit(options.leaseTtlMs, DEFAULT_LEASE_TTL_MS, "leaseTtlMs");
 	const heartbeatIntervalMs = requireLimit(options.heartbeatIntervalMs, DEFAULT_HEARTBEAT_INTERVAL_MS, "heartbeatIntervalMs");
 	if (heartbeatIntervalMs >= leaseTtlMs) throw new TypeError("heartbeatIntervalMs must be less than leaseTtlMs.");
@@ -8069,32 +8260,32 @@ function normalizeOptions(options) {
 }
 function normalizeInput(input, limits) {
 	requireRecord(input, "session binary backing input");
-	if (input.policy !== "prefer" && input.policy !== "required" && input.policy !== "disabled") throw sessionError("ASSET_SESSION_BINARY_INPUT_INVALID", "Session binary backing policy must be prefer, required, or disabled.");
+	if (input.policy !== "prefer" && input.policy !== "required" && input.policy !== "disabled") throw sessionError("KVS_SESSION_BINARY_INPUT_INVALID", "Session binary backing policy must be prefer, required, or disabled.");
 	const sessionId = requireString(input.sessionId, "session binary session ID", MAX_SESSION_ID_LENGTH);
-	if (!Array.isArray(input.assets) || input.assets.length === 0) throw sessionError("ASSET_SESSION_BINARY_INPUT_INVALID", "Session binary backing assets must be a non-empty array.");
-	if (input.assets.length > limits.maxSessionAssets) throw sessionError("ASSET_SESSION_BINARY_LIMIT_EXCEEDED", "Session binary backing exceeds maxSessionAssets.");
-	if (!input.source || typeof input.source !== "object" || typeof input.source.read !== "function" || typeof input.source.release !== "function") throw sessionError("ASSET_SESSION_BINARY_INPUT_INVALID", "Session binary backing source must provide read and release.");
-	if (input.onFatalError !== void 0 && typeof input.onFatalError !== "function") throw sessionError("ASSET_SESSION_BINARY_INPUT_INVALID", "Session binary onFatalError must be a function.");
+	if (!Array.isArray(input.assets) || input.assets.length === 0) throw sessionError("KVS_SESSION_BINARY_INPUT_INVALID", "Session binary backing assets must be a non-empty array.");
+	if (input.assets.length > limits.maxSessionAssets) throw sessionError("KVS_SESSION_BINARY_LIMIT_EXCEEDED", "Session binary backing exceeds maxSessionAssets.");
+	if (!input.source || typeof input.source !== "object" || typeof input.source.read !== "function" || typeof input.source.release !== "function") throw sessionError("KVS_SESSION_BINARY_INPUT_INVALID", "Session binary backing source must provide read and release.");
+	if (input.onFatalError !== void 0 && typeof input.onFatalError !== "function") throw sessionError("KVS_SESSION_BINARY_INPUT_INVALID", "Session binary onFatalError must be a function.");
 	const assets = [];
 	const assetsByKey = /* @__PURE__ */ new Map();
 	let sessionBytes = 0;
 	for (const inputAsset of input.assets) {
 		const key = normalizeKey(inputAsset);
-		if (!Array.isArray(inputAsset.files) || inputAsset.files.length === 0) throw sessionError("ASSET_SESSION_BINARY_INPUT_INVALID", `Session binary asset must contain files: ${key.name}`);
-		if (inputAsset.files.length > limits.maxFilesPerAsset) throw sessionError("ASSET_SESSION_BINARY_LIMIT_EXCEEDED", `Session binary asset exceeds maxFilesPerAsset: ${key.name}`);
+		if (!Array.isArray(inputAsset.files) || inputAsset.files.length === 0) throw sessionError("KVS_SESSION_BINARY_INPUT_INVALID", `Session binary asset must contain files: ${key.name}`);
+		if (inputAsset.files.length > limits.maxFilesPerAsset) throw sessionError("KVS_SESSION_BINARY_LIMIT_EXCEEDED", `Session binary asset exceeds maxFilesPerAsset: ${key.name}`);
 		const paths = /* @__PURE__ */ new Set();
 		const files = inputAsset.files.map((file) => {
 			const normalized = normalizeFileRegistration(file);
-			if (paths.has(normalized.path)) throw sessionError("ASSET_SESSION_BINARY_INPUT_INVALID", `Session binary asset contains a duplicate path: ${normalized.path}`);
+			if (paths.has(normalized.path)) throw sessionError("KVS_SESSION_BINARY_INPUT_INVALID", `Session binary asset contains a duplicate path: ${normalized.path}`);
 			paths.add(normalized.path);
 			return normalized;
 		});
 		files.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
 		const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
-		if (!Number.isSafeInteger(totalBytes) || totalBytes > limits.maxAssetBytes) throw sessionError("ASSET_SESSION_BINARY_LIMIT_EXCEEDED", `Session binary asset exceeds maxAssetBytes: ${key.name}`);
+		if (!Number.isSafeInteger(totalBytes) || totalBytes > limits.maxAssetBytes) throw sessionError("KVS_SESSION_BINARY_LIMIT_EXCEEDED", `Session binary asset exceeds maxAssetBytes: ${key.name}`);
 		sessionBytes += totalBytes;
-		if (!Number.isSafeInteger(sessionBytes) || sessionBytes > limits.maxSessionBytes) throw sessionError("ASSET_SESSION_BINARY_LIMIT_EXCEEDED", "Session binary backing exceeds maxSessionBytes.");
-		if (assetsByKey.has(key.lookupKey)) throw sessionError("ASSET_SESSION_BINARY_INPUT_INVALID", `Session binary backing contains a duplicate asset: ${key.name}`);
+		if (!Number.isSafeInteger(sessionBytes) || sessionBytes > limits.maxSessionBytes) throw sessionError("KVS_SESSION_BINARY_LIMIT_EXCEEDED", "Session binary backing exceeds maxSessionBytes.");
+		if (assetsByKey.has(key.lookupKey)) throw sessionError("KVS_SESSION_BINARY_INPUT_INVALID", `Session binary backing contains a duplicate asset: ${key.name}`);
 		const asset = {
 			...key,
 			files,
@@ -8117,7 +8308,7 @@ function operationSignal(options) {
 	requireRecord(options, "session binary operation options");
 	if (options.signal === void 0) return void 0;
 	const signal = options.signal;
-	if (!signal || typeof signal !== "object" || typeof signal.aborted !== "boolean" || typeof signal.addEventListener !== "function" || typeof signal.removeEventListener !== "function") throw sessionError("ASSET_SESSION_BINARY_INPUT_INVALID", "Session binary operation signal must be an AbortSignal.");
+	if (!signal || typeof signal !== "object" || typeof signal.aborted !== "boolean" || typeof signal.addEventListener !== "function" || typeof signal.removeEventListener !== "function") throw sessionError("KVS_SESSION_BINARY_INPUT_INVALID", "Session binary operation signal must be an AbortSignal.");
 	return signal;
 }
 function linkSignals(external, internal) {
@@ -8142,12 +8333,12 @@ function toHex(bytes) {
 	return [...bytes].map((value) => value.toString(16).padStart(2, "0")).join("");
 }
 async function verifyIntegrity(bytes, integrity, subtleCrypto, code) {
-	if (!subtleCrypto || typeof subtleCrypto.digest !== "function") throw sessionError("ASSET_SESSION_BINARY_CRYPTO_UNAVAILABLE", "SHA-256 is not available for session binary verification.");
+	if (!subtleCrypto || typeof subtleCrypto.digest !== "function") throw sessionError("KVS_SESSION_BINARY_CRYPTO_UNAVAILABLE", "SHA-256 is not available for session binary verification.");
 	let digest;
 	try {
 		digest = new Uint8Array(await subtleCrypto.digest("SHA-256", bytes));
 	} catch (error) {
-		throw sessionError("ASSET_SESSION_BINARY_CRYPTO_FAILED", "SHA-256 verification failed for session binary bytes.", error);
+		throw sessionError("KVS_SESSION_BINARY_CRYPTO_FAILED", "SHA-256 verification failed for session binary bytes.", error);
 	}
 	const expected = integrity.slice(7);
 	if ((isLowerHexSha256(expected) ? toHex(digest) : toBase64(digest)) !== expected) throw sessionError(code, "Session binary file integrity does not match its bytes.");
@@ -8165,11 +8356,11 @@ async function readSourceAsset(source, asset, subtleCrypto, signal) {
 		loaded = await source.read(publicAsset, { signal });
 	} catch (error) {
 		if (signal.aborted) throw abortError(error);
-		if (errorCode(error).startsWith("ASSET_SESSION_BINARY_SOURCE_")) throw error;
-		throw sessionError("ASSET_SESSION_BINARY_SOURCE_READ_FAILED", `Session binary source could not read asset: ${asset.name}`, error);
+		if (errorCode(error).startsWith("KVS_SESSION_BINARY_SOURCE_")) throw error;
+		throw sessionError("KVS_SESSION_BINARY_SOURCE_READ_FAILED", `Session binary source could not read asset: ${asset.name}`, error);
 	}
 	const loadedRecord = requireSourceRecord(loaded, "session binary source asset");
-	if (loadedRecord.namespace !== asset.namespace || loadedRecord.name !== asset.name || loadedRecord.integrity !== asset.integrity || !Array.isArray(loadedRecord.files) || loadedRecord.files.length !== asset.files.length) throw sessionError("ASSET_SESSION_BINARY_SOURCE_INVALID", `Session binary source metadata does not match: ${asset.name}`);
+	if (loadedRecord.namespace !== asset.namespace || loadedRecord.name !== asset.name || loadedRecord.integrity !== asset.integrity || !Array.isArray(loadedRecord.files) || loadedRecord.files.length !== asset.files.length) throw sessionError("KVS_SESSION_BINARY_SOURCE_INVALID", `Session binary source metadata does not match: ${asset.name}`);
 	const expectedByPath = new Map(asset.files.map((file) => [file.path, file]));
 	const seen = /* @__PURE__ */ new Set();
 	const files = [];
@@ -8177,11 +8368,11 @@ async function readSourceAsset(source, asset, subtleCrypto, signal) {
 		const record = requireSourceRecord(loadedFile, "session binary source file");
 		const path = typeof record.path === "string" ? record.path : "";
 		const expected = expectedByPath.get(path);
-		if (!expected || seen.has(path) || record.size !== expected.size || record.integrity !== expected.integrity) throw sessionError("ASSET_SESSION_BINARY_SOURCE_INVALID", `Session binary source file metadata does not match: ${asset.name}`);
+		if (!expected || seen.has(path) || record.size !== expected.size || record.integrity !== expected.integrity) throw sessionError("KVS_SESSION_BINARY_SOURCE_INVALID", `Session binary source file metadata does not match: ${asset.name}`);
 		seen.add(path);
 		const bytes = ownBytes(record.bytes);
-		if (bytes.byteLength !== expected.size) throw sessionError("ASSET_SESSION_BINARY_SOURCE_INVALID", `Session binary source file size does not match: ${asset.name}/${path}`);
-		await verifyIntegrity(bytes, expected.integrity, subtleCrypto, "ASSET_SESSION_BINARY_SOURCE_INTEGRITY_MISMATCH");
+		if (bytes.byteLength !== expected.size) throw sessionError("KVS_SESSION_BINARY_SOURCE_INVALID", `Session binary source file size does not match: ${asset.name}/${path}`);
+		await verifyIntegrity(bytes, expected.integrity, subtleCrypto, "KVS_SESSION_BINARY_SOURCE_INTEGRITY_MISMATCH");
 		files.push({
 			...expected,
 			bytes
@@ -8191,41 +8382,76 @@ async function readSourceAsset(source, asset, subtleCrypto, signal) {
 	assertNotAborted(signal);
 	return files;
 }
+function requestResult(request) {
+	return new Promise((resolve, reject) => {
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error ?? /* @__PURE__ */ new Error("IndexedDB request failed."));
+	});
+}
+function transactionComplete(transaction) {
+	return new Promise((resolve, reject) => {
+		transaction.oncomplete = () => resolve();
+		transaction.onerror = () => reject(transaction.error ?? /* @__PURE__ */ new Error("IndexedDB transaction failed."));
+		transaction.onabort = () => reject(transaction.error ?? /* @__PURE__ */ new Error("IndexedDB transaction was aborted."));
+	});
+}
 function isDomException(error, name) {
 	return error instanceof DOMException && error.name === name;
 }
 function mapStorageError(error, operation, signal) {
 	if (signal?.aborted || isDomException(error, "AbortError")) return abortError(error);
-	if (errorCode(error).startsWith("ASSET_SESSION_BINARY_")) return error;
-	if (isDomException(error, "QuotaExceededError")) return sessionError("ASSET_SESSION_BINARY_QUOTA_EXCEEDED", `Session binary ${operation} exceeded IndexedDB quota.`, error);
-	if (isDomException(error, "InvalidStateError")) return sessionError("ASSET_SESSION_BINARY_CONNECTION_CLOSED", `Session binary ${operation} used a closed IndexedDB connection.`, error);
-	return sessionError("ASSET_SESSION_BINARY_TRANSACTION_FAILED", `Session binary ${operation} transaction failed.`, error);
+	if (errorCode(error).startsWith("KVS_SESSION_BINARY_")) return error;
+	if (isDomException(error, "QuotaExceededError")) return sessionError("KVS_SESSION_BINARY_QUOTA_EXCEEDED", `Session binary ${operation} exceeded IndexedDB quota.`, error);
+	if (isDomException(error, "InvalidStateError")) return sessionError("KVS_SESSION_BINARY_CONNECTION_CLOSED", `Session binary ${operation} used a closed IndexedDB connection.`, error);
+	return sessionError("KVS_SESSION_BINARY_TRANSACTION_FAILED", `Session binary ${operation} transaction failed.`, error);
 }
 async function openDatabase(options, signal) {
 	assertNotAborted(signal);
-	return await openIndexedDB({
-		factory: options.indexedDB,
-		name: options.databaseName,
-		version: DATABASE_VERSION,
-		signal,
-		abortError: (reason) => abortError(reason),
-		closeOnVersionChange: false,
-		upgrade(database, transaction) {
-			const sessions = database.objectStoreNames.contains(SESSION_STORE) ? transaction.objectStore(SESSION_STORE) : database.createObjectStore(SESSION_STORE, { keyPath: "sessionId" });
+	const indexedDB = options.indexedDB;
+	if (!indexedDB || typeof indexedDB.open !== "function") throw sessionError("KVS_SESSION_BINARY_INDEXEDDB_UNAVAILABLE", "IndexedDB is not available for session binary backing.");
+	let request;
+	try {
+		request = indexedDB.open(options.databaseName, DATABASE_VERSION);
+	} catch (error) {
+		throw sessionError("KVS_SESSION_BINARY_INDEXEDDB_UNAVAILABLE", "The session binary IndexedDB database could not be opened.", error);
+	}
+	return new Promise((resolve, reject) => {
+		let settled = false;
+		const abort = () => rejectOnce(abortError(signal?.reason));
+		const rejectOnce = (error) => {
+			if (settled) return;
+			settled = true;
+			signal?.removeEventListener("abort", abort);
+			reject(error);
+		};
+		signal?.addEventListener("abort", abort, { once: true });
+		if (signal?.aborted) abort();
+		request.onupgradeneeded = () => {
+			const database = request.result;
+			let sessions;
+			if (!database.objectStoreNames.contains(SESSION_STORE)) sessions = database.createObjectStore(SESSION_STORE, { keyPath: "sessionId" });
+			else sessions = request.transaction.objectStore(SESSION_STORE);
 			if (!sessions.indexNames.contains(EXPIRES_AT_INDEX)) sessions.createIndex(EXPIRES_AT_INDEX, "expiresAt");
-			const bundles = database.objectStoreNames.contains(BUNDLE_STORE) ? transaction.objectStore(BUNDLE_STORE) : database.createObjectStore(BUNDLE_STORE, { keyPath: [
+			let bundles;
+			if (!database.objectStoreNames.contains(BUNDLE_STORE)) bundles = database.createObjectStore(BUNDLE_STORE, { keyPath: [
 				"sessionId",
 				"namespace",
 				"name"
 			] });
+			else bundles = request.transaction.objectStore(BUNDLE_STORE);
 			if (!bundles.indexNames.contains(SESSION_ID_INDEX)) bundles.createIndex(SESSION_ID_INDEX, "sessionId");
-		},
-		errors: {
-			unavailable: () => sessionError("ASSET_SESSION_BINARY_INDEXEDDB_UNAVAILABLE", "IndexedDB is not available for session binary backing."),
-			openThrew: (cause) => sessionError("ASSET_SESSION_BINARY_INDEXEDDB_UNAVAILABLE", "The session binary IndexedDB database could not be opened.", cause),
-			requestFailed: (cause) => sessionError("ASSET_SESSION_BINARY_INDEXEDDB_UNAVAILABLE", "The session binary IndexedDB open request failed.", cause),
-			blocked: () => sessionError("ASSET_SESSION_BINARY_INDEXEDDB_BLOCKED", "The session binary IndexedDB open request was blocked.")
-		}
+		};
+		request.onsuccess = () => {
+			if (settled) {
+				request.result.close();
+				return;
+			}
+			settled = true;
+			signal?.removeEventListener("abort", abort);
+			resolve(request.result);
+		};
+		request.onerror = () => rejectOnce(sessionError("KVS_SESSION_BINARY_INDEXEDDB_UNAVAILABLE", "The session binary IndexedDB open request failed.", request.error));
+		request.onblocked = () => rejectOnce(sessionError("KVS_SESSION_BINARY_INDEXEDDB_BLOCKED", "The session binary IndexedDB open request was blocked."));
 	});
 }
 function sessionRecordIsValid(value, sessionId) {
@@ -8268,7 +8494,7 @@ async function addSession(database, record, signal) {
 			signal.removeEventListener("abort", abort);
 		}
 	} catch (error) {
-		if (isDomException(error, "ConstraintError")) throw sessionError("ASSET_SESSION_BINARY_SESSION_CONFLICT", `Session binary session already exists: ${record.sessionId}`, error);
+		if (isDomException(error, "ConstraintError")) throw sessionError("KVS_SESSION_BINARY_SESSION_CONFLICT", `Session binary session already exists: ${record.sessionId}`, error);
 		throw mapStorageError(error, "session creation", signal);
 	}
 }
@@ -8287,7 +8513,7 @@ async function putBundle(database, sessionId, asset, files, signal) {
 	const request = sessions.get(sessionId);
 	request.onsuccess = () => {
 		try {
-			if (!sessionRecordIsValid(request.result, sessionId) || request.result.state !== "establishing") throw sessionError("ASSET_SESSION_BINARY_CORRUPT", "Session binary metadata is missing or corrupt during establishment.");
+			if (!sessionRecordIsValid(request.result, sessionId) || request.result.state !== "establishing") throw sessionError("KVS_SESSION_BINARY_CORRUPT", "Session binary metadata is missing or corrupt during establishment.");
 			const record = {
 				formatVersion: FORMAT_VERSION,
 				sessionId,
@@ -8344,13 +8570,13 @@ async function readBundle(database, sessionId, asset, subtleCrypto, signal) {
 	} catch (error) {
 		throw mapStorageError(error, "asset read", signal);
 	}
-	if (record === void 0) throw sessionError("ASSET_SESSION_BINARY_NOT_FOUND", `Session binary asset was not found: ${asset.name}`);
-	if (!storedBundleIsValid(record, sessionId, asset)) throw sessionError("ASSET_SESSION_BINARY_CORRUPT", `Session binary asset is incomplete or corrupt: ${asset.name}`);
+	if (record === void 0) throw sessionError("KVS_SESSION_BINARY_NOT_FOUND", `Session binary asset was not found: ${asset.name}`);
+	if (!storedBundleIsValid(record, sessionId, asset)) throw sessionError("KVS_SESSION_BINARY_CORRUPT", `Session binary asset is incomplete or corrupt: ${asset.name}`);
 	const files = [];
 	for (const file of record.files) {
 		assertNotAborted(signal);
 		const bytes = new Uint8Array(file.data);
-		await verifyIntegrity(bytes, file.integrity, subtleCrypto, "ASSET_SESSION_BINARY_INTEGRITY_MISMATCH");
+		await verifyIntegrity(bytes, file.integrity, subtleCrypto, "KVS_SESSION_BINARY_INTEGRITY_MISMATCH");
 		files.push(Object.freeze({
 			path: file.path,
 			size: file.size,
@@ -8381,7 +8607,7 @@ async function activateSession(database, sessionId, expectedAssets, expectedByte
 	const request = store.get(sessionId);
 	request.onsuccess = () => {
 		try {
-			if (!sessionRecordIsValid(request.result, sessionId) || request.result.state !== "establishing" || request.result.committedAssets !== expectedAssets || request.result.committedBytes !== expectedBytes) throw sessionError("ASSET_SESSION_BINARY_CORRUPT", "Session binary establishment metadata did not pass read-back verification.");
+			if (!sessionRecordIsValid(request.result, sessionId) || request.result.state !== "establishing" || request.result.committedAssets !== expectedAssets || request.result.committedBytes !== expectedBytes) throw sessionError("KVS_SESSION_BINARY_CORRUPT", "Session binary establishment metadata did not pass read-back verification.");
 			store.put({
 				...request.result,
 				state: "active",
@@ -8416,7 +8642,7 @@ async function renewSession(database, sessionId, timestamp, leaseTtlMs, signal) 
 	const request = store.get(sessionId);
 	request.onsuccess = () => {
 		try {
-			if (!sessionRecordIsValid(request.result, sessionId) || request.result.state !== "active") throw sessionError("ASSET_SESSION_BINARY_NOT_FOUND", "Active session binary lease metadata is missing or corrupt.");
+			if (!sessionRecordIsValid(request.result, sessionId) || request.result.state !== "active") throw sessionError("KVS_SESSION_BINARY_NOT_FOUND", "Active session binary lease metadata is missing or corrupt.");
 			store.put({
 				...request.result,
 				heartbeatAt: timestamp,
@@ -8495,17 +8721,17 @@ async function cleanupOrphans(database, timestamp, limit) {
 }
 function fallbackEligible(error) {
 	return (/* @__PURE__ */ new Set([
-		"ASSET_SESSION_BINARY_INDEXEDDB_UNAVAILABLE",
-		"ASSET_SESSION_BINARY_INDEXEDDB_BLOCKED",
-		"ASSET_SESSION_BINARY_QUOTA_EXCEEDED",
-		"ASSET_SESSION_BINARY_ABORTED"
+		"KVS_SESSION_BINARY_INDEXEDDB_UNAVAILABLE",
+		"KVS_SESSION_BINARY_INDEXEDDB_BLOCKED",
+		"KVS_SESSION_BINARY_QUOTA_EXCEEDED",
+		"KVS_SESSION_BINARY_ABORTED"
 	])).has(errorCode(error));
 }
 async function releaseSource(source) {
 	try {
 		await source.release();
 	} catch (error) {
-		throw sessionError("ASSET_SESSION_BINARY_SOURCE_RELEASE_FAILED", "Session binary source could not be released.", error);
+		throw sessionError("KVS_SESSION_BINARY_SOURCE_RELEASE_FAILED", "Session binary source could not be released.", error);
 	}
 }
 function closeDatabase(database) {
@@ -8533,6 +8759,7 @@ function createEstablishedBacking({ input, options, mode, database, source, warn
 	let fatalError = null;
 	let heartbeat = null;
 	let closingDatabase = false;
+	let recordsDeleted = false;
 	const notifyFatal = (error) => {
 		if (!fatalError) {
 			fatalError = error;
@@ -8548,21 +8775,22 @@ function createEstablishedBacking({ input, options, mode, database, source, warn
 		return fatalError;
 	};
 	const ensureUsable = () => {
-		if (disposed) throw sessionError("ASSET_SESSION_BINARY_RELEASED", "Session binary backing has been disposed.");
+		if (disposed) throw sessionError("KVS_SESSION_BINARY_RELEASED", "Session binary backing has been disposed.");
 		if (fatalError) throw fatalError;
 	};
-	if (database) {
+	const watchDatabase = (watchedDatabase) => {
 		const closeFailure = () => {
 			if (closingDatabase || disposed) return;
-			notifyFatal(sessionError("ASSET_SESSION_BINARY_CONNECTION_CLOSED", "The session binary IndexedDB connection closed unexpectedly."));
+			notifyFatal(sessionError("KVS_SESSION_BINARY_CONNECTION_CLOSED", "The session binary IndexedDB connection closed unexpectedly."));
 		};
-		database.addEventListener("versionchange", () => {
+		watchedDatabase.addEventListener("versionchange", () => {
 			closeFailure();
 			closingDatabase = true;
-			database.close();
+			watchedDatabase.close();
 		});
-		database.addEventListener("close", closeFailure);
-	}
+		watchedDatabase.addEventListener("close", closeFailure);
+	};
+	if (database) watchDatabase(database);
 	const track = (operation) => {
 		activeOperations.add(operation);
 		operation.then(() => activeOperations.delete(operation), () => activeOperations.delete(operation));
@@ -8571,7 +8799,7 @@ function createEstablishedBacking({ input, options, mode, database, source, warn
 	const assetFor = (value) => {
 		const key = normalizeKey(value);
 		const asset = input.assetsByKey.get(key.lookupKey);
-		if (!asset) throw sessionError("ASSET_SESSION_BINARY_NOT_FOUND", `Unknown session binary asset: ${key.name}`);
+		if (!asset) throw sessionError("KVS_SESSION_BINARY_NOT_FOUND", `Unknown session binary asset: ${key.name}`);
 		return asset;
 	};
 	const renew = async () => {
@@ -8600,7 +8828,7 @@ function createEstablishedBacking({ input, options, mode, database, source, warn
 					if (mode === "direct") return publicDirectResult(asset, await readSourceAsset(source, asset, options.subtleCrypto, linked.signal));
 					return await readBundle(database, input.sessionId, asset, options.subtleCrypto, linked.signal);
 				} catch (error) {
-					const normalized = error instanceof Error ? error : sessionError("ASSET_SESSION_BINARY_READ_FAILED", "Session binary read failed.", error);
+					const normalized = error instanceof Error ? error : sessionError("KVS_SESSION_BINARY_READ_FAILED", "Session binary read failed.", error);
 					if (disposed) throw normalized;
 					throw notifyFatal(normalized);
 				} finally {
@@ -8615,39 +8843,53 @@ function createEstablishedBacking({ input, options, mode, database, source, warn
 		dispose() {
 			if (disposePromise) return disposePromise;
 			disposed = true;
+			const operation = Promise.resolve().then(async () => {
+				await Promise.allSettled([...activeOperations]);
+				const errors = [];
+				if (mode === "session" && database) try {
+					if (!recordsDeleted) {
+						try {
+							await deleteSessionRecords(database, input.sessionId);
+						} catch (error) {
+							if (errorCode(error) !== "KVS_SESSION_BINARY_CONNECTION_CLOSED") throw error;
+							database = await openDatabase(options);
+							watchDatabase(database);
+							await deleteSessionRecords(database, input.sessionId);
+						}
+						recordsDeleted = true;
+					}
+					closingDatabase = true;
+					database.close();
+					database = null;
+				} catch (error) {
+					errors.push(error);
+				}
+				if (source) try {
+					await releaseSource(source);
+					source = null;
+				} catch (error) {
+					errors.push(error);
+				}
+				if (errors.length > 0) throw sessionError("KVS_SESSION_BINARY_CLEANUP_FAILED", "Session binary backing disposal failed.", new AggregateError(errors));
+			});
+			disposePromise = operation;
+			operation.catch(() => {
+				if (disposePromise === operation) disposePromise = null;
+			});
 			controller.abort();
 			if (heartbeat !== null) {
 				clearInterval(heartbeat);
 				heartbeat = null;
 			}
-			disposePromise = (async () => {
-				await Promise.allSettled([...activeOperations]);
-				const errors = [];
-				if (mode === "session" && database) {
-					try {
-						await deleteSessionRecords(database, input.sessionId);
-					} catch (error) {
-						errors.push(error);
-					}
-					closingDatabase = true;
-					database.close();
-				}
-				if (source) try {
-					await releaseSource(source);
-				} catch (error) {
-					errors.push(error);
-				}
-				if (errors.length > 0) throw sessionError("ASSET_SESSION_BINARY_CLEANUP_FAILED", "Session binary backing disposal failed.", new AggregateError(errors));
-			})();
-			return disposePromise;
+			return operation;
 		}
 	};
 	return Object.freeze(backing);
 }
 async function createObjectBackedSession(input, options, rawOptions, signal) {
 	const subtleCrypto = options.subtleCrypto ?? globalThis.crypto?.subtle;
-	if (!subtleCrypto?.digest) throw sessionError("ASSET_SESSION_BINARY_CRYPTO_UNAVAILABLE", "SHA-256 is unavailable.");
-	const store = createBinaryBundleStore({
+	if (!subtleCrypto?.digest) throw sessionError("KVS_SESSION_BINARY_CRYPTO_UNAVAILABLE", "SHA-256 is unavailable.");
+	const store = createBinaryBundleStore$1({
 		backendPolicy: rawOptions.backendPolicy ?? "opfs-required",
 		subtleCrypto,
 		...rawOptions.indexedDB ? { indexedDB: rawOptions.indexedDB } : {},
@@ -8685,6 +8927,7 @@ async function createObjectBackedSession(input, options, rawOptions, signal) {
 		await store.release();
 		throw error;
 	}
+	const pendingDeletion = new Set(committed);
 	const status = store.getBackendStatus();
 	const controller = new AbortController();
 	const activeOperations = /* @__PURE__ */ new Set();
@@ -8702,7 +8945,7 @@ async function createObjectBackedSession(input, options, rawOptions, signal) {
 		return fatalError;
 	};
 	const ensureUsable = () => {
-		if (disposed) throw sessionError("ASSET_SESSION_BINARY_RELEASED", "Session binary backing was disposed.");
+		if (disposed) throw sessionError("KVS_SESSION_BINARY_RELEASED", "Session binary backing was disposed.");
 		if (fatalError) throw fatalError;
 	};
 	const track = (operation) => {
@@ -8715,7 +8958,7 @@ async function createObjectBackedSession(input, options, rawOptions, signal) {
 		try {
 			await Promise.all(committed.map((key) => store.touch(key, { signal: controller.signal })));
 		} catch (error) {
-			const normalized = error instanceof Error ? error : sessionError("ASSET_SESSION_BINARY_WRITE_FAILED", "Session lease renewal failed.", error);
+			const normalized = error instanceof Error ? error : sessionError("KVS_SESSION_BINARY_WRITE_FAILED", "Session lease renewal failed.", error);
 			if (disposed) throw normalized;
 			throw notifyFatal(normalized);
 		}
@@ -8734,7 +8977,7 @@ async function createObjectBackedSession(input, options, rawOptions, signal) {
 				const key = normalizeKey(value);
 				const asset = input.assetsByKey.get(key.lookupKey);
 				const internalKey = internalKeys.get(key.lookupKey);
-				if (!asset || !internalKey) throw sessionError("ASSET_SESSION_BINARY_NOT_FOUND", `Unknown session binary asset: ${key.name}`);
+				if (!asset || !internalKey) throw sessionError("KVS_SESSION_BINARY_NOT_FOUND", `Unknown session binary asset: ${key.name}`);
 				const linked = linkSignals(operationSignal(operationOptions), controller.signal);
 				try {
 					const result = await store.get(internalKey, { signal: linked.signal });
@@ -8747,7 +8990,7 @@ async function createObjectBackedSession(input, options, rawOptions, signal) {
 					});
 				} catch (error) {
 					if (disposed) throw error;
-					throw notifyFatal(error instanceof Error ? error : sessionError("ASSET_SESSION_BINARY_READ_FAILED", "Session binary read failed.", error));
+					throw notifyFatal(error instanceof Error ? error : sessionError("KVS_SESSION_BINARY_READ_FAILED", "Session binary read failed.", error));
 				} finally {
 					linked.release();
 				}
@@ -8760,19 +9003,25 @@ async function createObjectBackedSession(input, options, rawOptions, signal) {
 		dispose() {
 			if (disposePromise) return disposePromise;
 			disposed = true;
+			const operation = Promise.resolve().then(async () => {
+				await Promise.allSettled([...activeOperations]);
+				const failures = (await Promise.allSettled([...pendingDeletion].map(async (key) => {
+					await store.delete(key);
+					pendingDeletion.delete(key);
+				}))).filter((result) => result.status === "rejected");
+				if (failures.length > 0) throw sessionError("KVS_SESSION_BINARY_CLEANUP_FAILED", "Session OPFS binary cleanup failed.", new AggregateError(failures.map((result) => result.reason)));
+				await store.release();
+			});
+			disposePromise = operation;
+			operation.catch(() => {
+				if (disposePromise === operation) disposePromise = null;
+			});
 			controller.abort();
 			if (heartbeat !== null) {
 				clearInterval(heartbeat);
 				heartbeat = null;
 			}
-			disposePromise = (async () => {
-				await Promise.allSettled([...activeOperations]);
-				const results = await Promise.allSettled(committed.map((key) => store.delete(key)));
-				await store.release();
-				const failures = results.filter((result) => result.status === "rejected");
-				if (failures.length > 0) throw sessionError("ASSET_SESSION_BINARY_CLEANUP_FAILED", "Session OPFS binary cleanup failed.", new AggregateError(failures.map((result) => result.reason)));
-			})();
-			return disposePromise;
+			return operation;
 		}
 	};
 	return Object.freeze(backing);
@@ -8784,7 +9033,7 @@ async function createObjectBackedSession(input, options, rawOptions, signal) {
 * source for direct reads; an established session releases it only after every bundle passes
 * commit and integrity read-back.
 */
-async function createSessionBinaryBacking(inputValue, optionValue = {}, operationOptions = {}) {
+async function createSessionBinaryBacking$1(inputValue, optionValue = {}, operationOptions = {}) {
 	const options = normalizeOptions(optionValue);
 	const input = normalizeInput(inputValue, options);
 	const linked = linkSignals(operationSignal(operationOptions), new AbortController().signal);
@@ -8842,12 +9091,12 @@ async function createSessionBinaryBacking(inputValue, optionValue = {}, operatio
 					database: null,
 					source: input.source,
 					warning: Object.freeze({
-						code: "ASSET_SESSION_BINARY_DIRECT_FALLBACK",
+						code: "KVS_SESSION_BINARY_DIRECT_FALLBACK",
 						causeCode: errorCode(error)
 					})
 				});
 			}
-			if (cleanupError !== void 0) throw sessionError("ASSET_SESSION_BINARY_CLEANUP_FAILED", "Partial session binary records could not be removed.", new AggregateError([error, cleanupError]));
+			if (cleanupError !== void 0) throw sessionError("KVS_SESSION_BINARY_CLEANUP_FAILED", "Partial session binary records could not be removed.", new AggregateError([error, cleanupError]));
 			throw error;
 		}
 	} catch (error) {
@@ -8855,13 +9104,108 @@ async function createSessionBinaryBacking(inputValue, optionValue = {}, operatio
 			await releaseSource(input.source);
 			sourceReleased = true;
 		} catch (releaseError) {
-			throw sessionError("ASSET_SESSION_BINARY_SOURCE_RELEASE_FAILED", "Session binary startup failed and its source could not be released.", new AggregateError([error, releaseError]));
+			throw sessionError("KVS_SESSION_BINARY_SOURCE_RELEASE_FAILED", "Session binary startup failed and its source could not be released.", new AggregateError([error, releaseError]));
 		}
 		closeDatabase(database);
 		throw error;
 	} finally {
 		linked.release();
 	}
+}
+//#endregion
+//#region src/session-binary-backing.ts
+var DEFAULT_DATABASE_NAME$1 = "tw-asset-cache-session-binary-v1";
+function kvsInput(input, errors) {
+	if (!isObject(input)) return input;
+	const { source, onFatalError } = input;
+	return {
+		...input,
+		...typeof source?.read === "function" && typeof source.release === "function" ? { source: {
+			read: (asset, options) => errors.host(() => source.read(asset, options)),
+			release: () => errors.host(() => source.release())
+		} } : {},
+		...typeof onFatalError === "function" ? { onFatalError: (error) => onFatalError(errors.translate(error)) } : {}
+	};
+}
+function kvsOptions(options) {
+	if (!isObject(options)) return options;
+	if (!options.backendPolicy || options.backendPolicy === "indexeddb") return {
+		...options,
+		databaseName: options.databaseName ?? DEFAULT_DATABASE_NAME$1
+	};
+	return {
+		...options,
+		databaseName: options.databaseName ?? "tw-asset-cache-binary-bundles-v1",
+		opfs: kvsOpfsOptions(options.opfs)
+	};
+}
+/**
+* Establish a fixed direct or storage-backed binary session without changing persistent caches.
+*
+* The source must remain readable until `release` is called. A `prefer` fallback keeps that same
+* source for direct reads; an established session releases it only after every bundle passes
+* commit and integrity read-back. A failed `dispose` can be called again to retry the cleanup.
+*/
+async function createSessionBinaryBacking(input, options = {}, operationOptions = {}) {
+	const errors = createErrorTranslator();
+	const backing = await errors.run(() => createSessionBinaryBacking$1(kvsInput(input, errors), kvsOptions(options), operationOptions));
+	const { warning, storageWarning } = backing;
+	let kvsDisposal = null;
+	let disposal = null;
+	return Object.freeze({
+		sessionId: backing.sessionId,
+		mode: backing.mode,
+		backend: backing.backend,
+		...warning ? { warning: Object.freeze({
+			code: "ASSET_SESSION_BINARY_DIRECT_FALLBACK",
+			causeCode: assetCode(warning.causeCode)
+		}) } : {},
+		...storageWarning ? { storageWarning: assetBackendWarning(storageWarning) } : {},
+		get: (key, getOptions) => errors.run(() => backing.get(key, getOptions)),
+		renewLease: () => errors.run(() => backing.renewLease()),
+		dispose() {
+			const current = backing.dispose();
+			if (!disposal || current !== kvsDisposal) {
+				kvsDisposal = current;
+				disposal = errors.run(() => current);
+			}
+			return disposal;
+		}
+	});
+}
+//#endregion
+//#region src/binary-object-store.ts
+var DEFAULT_DATABASE_NAME = "tw-asset-cache-binary-objects-v1";
+function assetObjectStore(create) {
+	const errors = createErrorTranslator();
+	const store = errors.runSync(create);
+	const { listOrphans, cleanupStaging, getStats } = store;
+	return Object.freeze({
+		kind: store.kind,
+		put: (descriptor, source, options) => errors.run(() => store.put(descriptor, source, options)),
+		get: (descriptor, options) => errors.run(() => store.get(descriptor, options)),
+		delete: (key, options) => errors.run(() => store.delete(key, options)),
+		...listOrphans ? { async *listOrphans(options) {
+			try {
+				yield* listOrphans.call(store, options);
+			} catch (error) {
+				throw errors.translate(error);
+			}
+		} } : {},
+		...cleanupStaging ? { cleanupStaging: (options) => errors.run(() => cleanupStaging.call(store, options)) } : {},
+		...getStats ? { getStats: (options) => errors.run(() => getStats.call(store, options)) } : {},
+		release: () => errors.run(() => store.release())
+	});
+}
+function createOpfsBinaryObjectStore(options = {}) {
+	return assetObjectStore(() => createOpfsBinaryObjectStore$1(kvsOpfsOptions(options)));
+}
+/** IndexedDB adapter for consumers that want the object contract without OPFS. */
+function createIndexedDBBinaryObjectStore(options = {}) {
+	return assetObjectStore(() => createIndexedDBBinaryObjectStore$1(isObject(options) ? {
+		...options,
+		databaseName: options.databaseName ?? DEFAULT_DATABASE_NAME
+	} : options));
 }
 //#endregion
 //#region src/composition.ts

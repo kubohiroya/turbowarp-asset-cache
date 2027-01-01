@@ -1,4 +1,4 @@
-import { type BinaryBundleBackendWarning, type BinaryBundleFileInput, type BinaryBundleFileRegistration, type BinaryBundleKeyInput, type BinaryBundleOperationOptions, type BinaryBundleResult } from './binary-bundle-store.js';
+import type { BinaryBundleBackendWarning, BinaryBundleFileInput, BinaryBundleFileRegistration, BinaryBundleKeyInput, BinaryBundleOperationOptions, BinaryBundleResult } from './binary-bundle-store.js';
 import type { BinaryStorageBackendPolicy, OpfsBinaryObjectStoreOptions } from './binary-object-store.js';
 export type SessionBinaryBackingPolicy = 'prefer' | 'required' | 'disabled';
 export type SessionBinaryBackingMode = 'session' | 'direct';
@@ -50,10 +50,10 @@ export interface SessionBinaryBacking {
     dispose(): Promise<void>;
 }
 /**
- * Establish a fixed direct or IndexedDB-backed binary session without changing persistent caches.
+ * Establish a fixed direct or storage-backed binary session without changing persistent caches.
  *
  * The source must remain readable until `release` is called. A `prefer` fallback keeps that same
  * source for direct reads; an established session releases it only after every bundle passes
- * commit and integrity read-back.
+ * commit and integrity read-back. A failed `dispose` can be called again to retry the cleanup.
  */
-export declare function createSessionBinaryBacking(inputValue: SessionBinaryBackingInput, optionValue?: SessionBinaryBackingOptions, operationOptions?: BinaryBundleOperationOptions): Promise<SessionBinaryBacking>;
+export declare function createSessionBinaryBacking(input: SessionBinaryBackingInput, options?: SessionBinaryBackingOptions, operationOptions?: BinaryBundleOperationOptions): Promise<SessionBinaryBacking>;

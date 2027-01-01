@@ -538,7 +538,9 @@ Asset Cache does not relabel them as storage or source failures.
 
 Each active backing renews a short lease. New sessions clean only a bounded number of expired
 session records and leave unexpired sibling-tab sessions intact. Normal `dispose` removes only its
-own session records. The database name, per-asset and per-session byte/file limits, lease TTL,
+own session records. If that cleanup fails, `dispose` rejects with
+`ASSET_SESSION_BINARY_CLEANUP_FAILED` and the backing stays closed to reads; call `dispose` again to
+retry the remaining cleanup. The database name, per-asset and per-session byte/file limits, lease TTL,
 heartbeat interval, and cleanup batch size are configurable through `sessionBinaryBacking`; byte
 limits may be raised to any positive safe integer after the host applies its own resource policy.
 The source must remain readable until Asset Cache calls `release`, including when `prefer`

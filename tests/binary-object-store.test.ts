@@ -1,14 +1,11 @@
-import {IDBFactory} from 'fake-indexeddb';
+import {IDBDatabase, IDBFactory} from 'fake-indexeddb';
 import {describe, expect, it, vi} from 'vitest';
 
 import {createBinaryBundleStore} from '../src/binary-bundle-store.js';
 import {
   createIndexedDBBinaryObjectStore,
   createOpfsBinaryObjectStore,
-  type BinaryObjectDescriptor,
-  type BinaryObjectStore
 } from '../src/binary-object-store.js';
-import {createOpfsBinaryBundleStore} from '../src/opfs-binary-bundle-store.js';
 import {createSessionBinaryBacking} from '../src/session-binary-backing.js';
 
 class MemoryFile {
@@ -98,113 +95,6 @@ function deferred<T = void>() {
     reject = rejectPromise;
   });
   return {promise, resolve, reject};
-}
-
-async function metadataRecords<T>(
-  indexedDB: IDBFactory,
-  databaseName: string,
-  storeName: string
-): Promise<T[]> {
-  const database = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(databaseName);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  try {
-    const transaction = database.transaction(storeName, 'readonly');
-    const values = await new Promise<T[]>((resolve, reject) => {
-      const request = transaction.objectStore(storeName).getAll() as IDBRequest<T[]>;
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-      transaction.onabort = () => reject(transaction.error);
-    });
-    return values;
-  } finally {
-    database.close();
-  }
-}
-
-async function clearMetadataStore(
-  indexedDB: IDBFactory,
-  databaseName: string,
-  storeName: string
-): Promise<void> {
-  const database = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(databaseName);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  try {
-    const transaction = database.transaction(storeName, 'readwrite');
-    transaction.objectStore(storeName).clear();
-    await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-      transaction.onabort = () => reject(transaction.error);
-    });
-  } finally {
-    database.close();
-  }
-}
-
-async function putMetadataRecord(
-  indexedDB: IDBFactory,
-  databaseName: string,
-  storeName: string,
-  value: unknown
-): Promise<void> {
-  const database = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(databaseName);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  try {
-    const transaction = database.transaction(storeName, 'readwrite');
-    transaction.objectStore(storeName).put(value);
-    await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-      transaction.onabort = () => reject(transaction.error);
-    });
-  } finally {
-    database.close();
-  }
-}
-
-function memoryObjectStore(options: {
-  readonly beforeGet?: () => Promise<void>;
-  readonly beforeDelete?: (key: string) => Promise<void>;
-  readonly deleteError?: Error;
-} = {}): BinaryObjectStore {
-  const values = new Map<string, {descriptor: BinaryObjectDescriptor; bytes: Uint8Array}>();
-  return {
-    kind: 'opfs',
-    async put(descriptor, source) {
-      if (!(source instanceof Uint8Array) && !(source instanceof ArrayBuffer)) {
-        throw new Error('unexpected source');
-      }
-      values.set(descriptor.key, {
-        descriptor,
-        bytes: source instanceof Uint8Array ? Uint8Array.from(source) : new Uint8Array(source.slice(0))
-      });
-    },
-    async get(descriptor) {
-      await options.beforeGet?.();
-      const value = values.get(descriptor.key);
-      if (!value) throw new Error('missing object');
-      return {...value.descriptor, bytes: Uint8Array.from(value.bytes)};
-    },
-    async delete(key) {
-      await options.beforeDelete?.(key);
-      if (options.deleteError) throw options.deleteError;
-      values.delete(key);
-    },
-    async release() {}
-  };
 }
 
 async function corruptOpfsManifestTotal(
@@ -628,242 +518,6 @@ describe('OPFS binary object store', () => {
     await expect(secondStore.get(second)).resolves.toMatchObject({totalBytes: bytes.byteLength});
   });
 
-  it('lets only one cleanup owner delete a tombstoned object', async () => {
-    const indexedDB = new IDBFactory();
-    const databaseName = 'opfs-cleanup-owner-test';
-    const deleteStarted = deferred();
-    const continueDelete = deferred();
-    let deleteCalls = 0;
-    const objectStore = memoryObjectStore({
-      async beforeDelete() {
-        deleteCalls += 1;
-        if (deleteCalls === 1) {
-          deleteStarted.resolve();
-          await continueDelete.promise;
-        }
-      }
-    });
-    const common = {objectStore, indexedDB, databaseName};
-    const firstStore = createOpfsBinaryBundleStore(common);
-    const secondStore = createOpfsBinaryBundleStore(common);
-    await Promise.all([firstStore.establish(), secondStore.establish()]);
-    const bytes = Uint8Array.from([4, 4]);
-    const fileIntegrity = await integrity(bytes);
-    const first = {
-      namespace: 'story',
-      name: 'cleanup-first',
-      integrity: `sha256-${'b'.repeat(64)}`,
-      files: [{path: 'shared.bin', size: 2, integrity: fileIntegrity, bytes}]
-    };
-    const second = {...first, name: 'cleanup-second', integrity: `sha256-${'c'.repeat(64)}`};
-    await firstStore.put(first);
-
-    const deletion = firstStore.delete(first);
-    await deleteStarted.promise;
-    const replacement = secondStore.put(second);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(deleteCalls).toBe(1);
-    continueDelete.resolve();
-    await Promise.all([deletion, replacement]);
-    await expect(secondStore.get(second)).resolves.toMatchObject({totalBytes: 2});
-  });
-
-  it('removes a stale intent atomically before deleting its objects', async () => {
-    const indexedDB = new IDBFactory();
-    const databaseName = 'opfs-stale-intent-atomic-test';
-    const deleteStarted = deferred();
-    const continueDelete = deferred();
-    const objectStore = memoryObjectStore({
-      async beforeDelete() {
-        deleteStarted.resolve();
-        await continueDelete.promise;
-      }
-    });
-    const seedStore = createOpfsBinaryBundleStore({objectStore, indexedDB, databaseName});
-    await seedStore.establish();
-    const bytes = Uint8Array.from([7, 7]);
-    const descriptor = {
-      key: 'stale:intent-object',
-      size: 2,
-      integrity: await integrity(bytes)
-    };
-    await objectStore.put(descriptor, bytes);
-    await putMetadataRecord(indexedDB, databaseName, 'pendingIntents', {
-      token: 'stale-token',
-      key: 'stale-key',
-      createdAt: 0,
-      heartbeatAt: 0,
-      generation: 1,
-      epoch: 0,
-      objects: [descriptor]
-    });
-    const recoveryStore = createOpfsBinaryBundleStore({
-      objectStore,
-      indexedDB,
-      databaseName,
-      now: () => 10_000,
-      ttlMs: 1_000
-    });
-
-    const recovery = recoveryStore.establish();
-    await deleteStarted.promise;
-    await expect(metadataRecords(indexedDB, databaseName, 'pendingIntents')).resolves.toHaveLength(0);
-    await expect(metadataRecords(indexedDB, databaseName, 'pendingObjectDeletions')).resolves.toHaveLength(1);
-    continueDelete.resolve();
-    await recovery;
-  });
-
-  it('does not delete a manifest refreshed after an expired read', async () => {
-    const indexedDB = new IDBFactory();
-    const databaseName = 'opfs-expired-read-race-test';
-    const objectStore = memoryObjectStore();
-    let timestamp = 0;
-    let refreshOnClockRead = false;
-    let controlDatabase: IDBDatabase | null = null;
-    const common = {
-      objectStore,
-      indexedDB,
-      databaseName,
-      now: () => {
-        if (refreshOnClockRead && controlDatabase) {
-          refreshOnClockRead = false;
-          const transaction = controlDatabase.transaction('activeManifests', 'readwrite');
-          const manifests = transaction.objectStore('activeManifests');
-          const request = manifests.getAll();
-          request.onsuccess = () => {
-            for (const manifest of request.result) {
-              manifests.put({...manifest, lastAccessedAt: timestamp});
-            }
-          };
-        }
-        return timestamp;
-      },
-      ttlMs: 100
-    };
-    const firstStore = createOpfsBinaryBundleStore(common);
-    const secondStore = createOpfsBinaryBundleStore(common);
-    const bytes = Uint8Array.from([9]);
-    const input = {
-      namespace: 'story',
-      name: 'refresh-race',
-      integrity: `sha256-${'d'.repeat(64)}`,
-      files: [{path: 'file.bin', size: 1, integrity: await integrity(bytes), bytes}]
-    };
-    await firstStore.put(input);
-    await secondStore.establish();
-    controlDatabase = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(databaseName);
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    timestamp = 1_000;
-    refreshOnClockRead = true;
-    await expect(firstStore.get(input)).rejects.toMatchObject({
-      code: 'ASSET_BINARY_BUNDLE_NOT_FOUND'
-    });
-    controlDatabase.close();
-    await expect(secondStore.get(input)).resolves.toMatchObject({totalBytes: 1});
-  });
-
-  it('requires its pending intent to still exist when publishing a manifest', async () => {
-    const indexedDB = new IDBFactory();
-    const databaseName = 'opfs-intent-commit-test';
-    const verifyStarted = deferred();
-    const continueVerify = deferred();
-    const objectStore = memoryObjectStore({
-      async beforeGet() {
-        verifyStarted.resolve();
-        await continueVerify.promise;
-      }
-    });
-    const bytes = Uint8Array.from([1, 3, 5]);
-    const input = {
-      namespace: 'story',
-      name: 'intent',
-      integrity: `sha256-${'7'.repeat(64)}`,
-      files: [{path: 'file.bin', size: 3, integrity: await integrity(bytes), bytes}]
-    };
-    const store = createOpfsBinaryBundleStore({objectStore, indexedDB, databaseName});
-
-    const put = store.put(input);
-    await verifyStarted.promise;
-    await clearMetadataStore(indexedDB, databaseName, 'pendingIntents');
-    continueVerify.resolve();
-
-    await expect(put).rejects.toMatchObject({code: 'ASSET_BINARY_BUNDLE_ABORTED'});
-    await expect(metadataRecords(indexedDB, databaseName, 'activeManifests')).resolves.toHaveLength(0);
-  });
-
-  it('serializes concurrent eviction decisions in the manifest commit transaction', async () => {
-    const indexedDB = new IDBFactory();
-    const databaseName = 'opfs-atomic-eviction-test';
-    const bothVerifying = deferred();
-    const continueVerification = deferred();
-    let verifying = 0;
-    const objectStore = memoryObjectStore({
-      async beforeGet() {
-        verifying += 1;
-        if (verifying === 2) bothVerifying.resolve();
-        await continueVerification.promise;
-      }
-    });
-    const common = {
-      objectStore,
-      indexedDB,
-      databaseName,
-      maxStoredBundles: 1
-    };
-    const firstStore = createOpfsBinaryBundleStore(common);
-    const secondStore = createOpfsBinaryBundleStore(common);
-    const firstBytes = Uint8Array.from([2]);
-    const secondBytes = Uint8Array.from([4]);
-    const first = {
-      namespace: 'story',
-      name: 'first',
-      integrity: `sha256-${'8'.repeat(64)}`,
-      files: [{path: 'first.bin', size: 1, integrity: await integrity(firstBytes), bytes: firstBytes}]
-    };
-    const second = {
-      namespace: 'story',
-      name: 'second',
-      integrity: `sha256-${'9'.repeat(64)}`,
-      files: [{path: 'second.bin', size: 1, integrity: await integrity(secondBytes), bytes: secondBytes}]
-    };
-
-    const puts = Promise.all([firstStore.put(first), secondStore.put(second)]);
-    await bothVerifying.promise;
-    continueVerification.resolve();
-    await puts;
-
-    await expect(metadataRecords(indexedDB, databaseName, 'activeManifests')).resolves.toHaveLength(1);
-  });
-
-  it('persists replacement deletion work in the same transaction as the new manifest', async () => {
-    const indexedDB = new IDBFactory();
-    const databaseName = 'opfs-replacement-tombstone-test';
-    const objectStore = memoryObjectStore({deleteError: new Error('simulated crash')});
-    const store = createOpfsBinaryBundleStore({objectStore, indexedDB, databaseName});
-    const oldBytes = Uint8Array.from([6]);
-    const newBytes = Uint8Array.from([7]);
-    const key = {
-      namespace: 'story',
-      name: 'replace',
-      integrity: `sha256-${'a'.repeat(64)}`
-    };
-    await store.put({
-      ...key,
-      files: [{path: 'file.bin', size: 1, integrity: await integrity(oldBytes), bytes: oldBytes}]
-    });
-
-    await expect(store.put({
-      ...key,
-      files: [{path: 'file.bin', size: 1, integrity: await integrity(newBytes), bytes: newBytes}]
-    })).rejects.toThrow('simulated crash');
-
-    await expect(metadataRecords(indexedDB, databaseName, 'activeManifests')).resolves.toHaveLength(1);
-    await expect(metadataRecords(indexedDB, databaseName, 'pendingObjectDeletions')).resolves.toHaveLength(1);
-  });
-
   it('rejects an active manifest whose aggregate metadata is corrupt', async () => {
     const root = new MemoryDirectory('root');
     const indexedDB = new IDBFactory();
@@ -887,6 +541,43 @@ describe('OPFS binary object store', () => {
     await expect(store.get(input)).rejects.toMatchObject({
       code: 'ASSET_BINARY_BUNDLE_CORRUPT'
     });
+  });
+
+  it('retries a failed OPFS session cleanup on the next dispose', async () => {
+    const root = new MemoryDirectory('root');
+    const bytes = Uint8Array.from([3, 2, 1]);
+    const file = {path: 'model.bin', size: 3, integrity: await integrity(bytes)};
+    const asset = {
+      namespace: 'story/source',
+      name: 'session-model',
+      integrity: `sha256-${'4'.repeat(64)}`,
+      files: [file]
+    };
+    const backing = await createSessionBinaryBacking({
+      policy: 'required',
+      sessionId: 'session-opfs-retry',
+      assets: [asset],
+      source: {
+        read: async () => ({...asset, files: [{...file, bytes}]}),
+        release: vi.fn()
+      }
+    }, {
+      backendPolicy: 'opfs-required',
+      indexedDB: new IDBFactory(),
+      databaseName: 'opfs-session-retry',
+      opfs: {rootDirectory: root as unknown as FileSystemDirectoryHandle}
+    });
+    const spy = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+      throw new Error('metadata unavailable');
+    });
+    try {
+      await expect(backing.dispose()).rejects.toMatchObject({
+        code: 'ASSET_SESSION_BINARY_CLEANUP_FAILED'
+      });
+    } finally {
+      spy.mockRestore();
+    }
+    await expect(backing.dispose()).resolves.toBeUndefined();
   });
 
   it('uses the OPFS object contract for an explicitly selected session backing', async () => {
@@ -925,6 +616,8 @@ describe('OPFS binary object store', () => {
     });
 
     expect(backing.backend).toBe('opfs');
+    // Released versions store session objects here; KVS's own directory must not appear.
+    expect([...root.entries.keys()]).toEqual(['tw-asset-cache']);
     expect(release).toHaveBeenCalledTimes(1);
     await expect(backing.get(asset)).resolves.toMatchObject({totalBytes: 3});
     const renewal = backing.renewLease();
