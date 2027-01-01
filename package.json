@@ -74,6 +74,7 @@
     "@eslint/js": "^9.39.5",
     "@kubohiroya/turbowarp-extension-data-editor": "^0.11.5",
     "@kubohiroya/turbowarp-extension-manifest": "^0.11.0",
+    "@kubohiroya/turbowarp-kvs": "^0.7.5",
     "@kubohiroya/turbowarp-named-data": "^0.10.0",
     "@kubohiroya/vite-plugin-turbowarp-extension": "^1.1.0",
     "@types/node": "^22.20.1",
