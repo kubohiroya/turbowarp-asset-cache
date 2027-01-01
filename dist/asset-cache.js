@@ -924,7 +924,7 @@ var block_definitions_default = {
 	]
 };
 //#endregion
-//#region node_modules/.pnpm/@kubohiroya+turbowarp-extension-data-editor@0.11.5_react@18.3.1/node_modules/@kubohiroya/turbowarp-extension-data-editor/dist/fixed-input-schema.js
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-extension-data-editor@0.13.9_react@18.3.1/node_modules/@kubohiroya/turbowarp-extension-data-editor/dist/fixed-input-schema.js
 var numberToken = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u;
 var invalidNumber = Object.freeze({
 	kind: "invalid",
@@ -953,6 +953,129 @@ function parseFixedNumberInput(input) {
 		token,
 		value
 	}) : invalidNumber;
+}
+//#endregion
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-extension-data-editor@0.13.9_react@18.3.1/node_modules/@kubohiroya/turbowarp-extension-data-editor/dist/block-editor-registration.js
+var methods = {
+	fixedInputs: "registerFixedInputEditor",
+	schemaBundles: "registerSchemaBundle",
+	sourceEditors: "registerSourceEditor"
+};
+/** Registers at once, and again for each project until disposed. Kinds that the GUI lacks are left out. */
+function startRegistration(scratch, runtime, definitions) {
+	const { gui = {} } = scratch || {};
+	const api = gui.blockEditors;
+	if (!api || api.apiVersion !== 1) return void 0;
+	const kinds = Object.keys(methods).filter((kind) => definitions[kind] && typeof api[methods[kind]] === "function");
+	if (!kinds.length) return void 0;
+	const events = runtime || {};
+	const removers = [];
+	let registered = false;
+	let disposed = false;
+	let between = false;
+	const release = () => {
+		registered = false;
+		for (const remove of removers.splice(0).reverse()) remove();
+	};
+	const read = () => kinds.map((kind) => [methods[kind], definitions[kind]()]);
+	const add = (groups) => {
+		registered = true;
+		try {
+			for (const [method, group] of groups) for (const definition of group) {
+				const remove = api[method](definition);
+				if (typeof remove !== "function") throw new TypeError("Invalid block editor registration disposer.");
+				removers.push(remove);
+			}
+		} catch (error) {
+			release();
+			throw error;
+		}
+	};
+	const register = () => {
+		if (!disposed && !registered) add(read());
+	};
+	const refresh = () => {
+		if (disposed || between) return;
+		const groups = read();
+		release();
+		add(groups);
+	};
+	const restore = () => {
+		between = false;
+		try {
+			register();
+		} catch (error) {
+			console.error("Block editors were not registered again:", error);
+		}
+	};
+	const suspend = () => {
+		between = true;
+		release();
+	};
+	const dispose = () => {
+		if (disposed) return;
+		disposed = true;
+		if (events.off) {
+			events.off("RUNTIME_DISPOSED", suspend);
+			events.off("PROJECT_LOADED", restore);
+		}
+		release();
+	};
+	try {
+		register();
+		if (events.on) {
+			events.on("RUNTIME_DISPOSED", suspend);
+			events.on("PROJECT_LOADED", restore);
+		}
+	} catch (error) {
+		dispose();
+		throw error;
+	}
+	return {
+		register,
+		refresh,
+		betweenProjects: () => between,
+		dispose
+	};
+}
+//#endregion
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-extension-data-editor@0.13.9_react@18.3.1/node_modules/@kubohiroya/turbowarp-extension-data-editor/dist/fixed-input-owner.js
+/**
+* For an extension whose blocks change: call `ensure` from each `getInfo`. It registers again only
+* when the blocks or the GUI changed, or when the editors are not registered now.
+*/
+function createFixedInputRegistration(scratch, definitions, { waitForProject = false } = {}) {
+	const host = scratch || {};
+	let current;
+	let activeApi;
+	let activeEditors = "";
+	let disposed = false;
+	const stop = () => {
+		const previous = current;
+		current = void 0;
+		if (previous) previous.dispose();
+	};
+	return {
+		ensure(opcodes) {
+			if (disposed) return;
+			const visible = definitions().filter((definition) => definition.opcodes.every((opcode) => opcodes.includes(opcode)));
+			const { gui = {}, vm = {} } = host;
+			const editors = visible.map(({ editorId }) => editorId).join("\n");
+			if (current && gui.blockEditors === activeApi && editors === activeEditors) {
+				if (!waitForProject || !current.betweenProjects()) current.register();
+				return;
+			}
+			stop();
+			if (!visible.length) return;
+			activeApi = gui.blockEditors;
+			activeEditors = editors;
+			current = startRegistration(scratch, vm.runtime, { fixedInputs: () => visible });
+		},
+		dispose() {
+			disposed = true;
+			stop();
+		}
+	};
 }
 var block_editor_fixed_inputs_schema_default = {
 	$schema: "https://json-schema.org/draft/2020-12/schema",
@@ -1283,75 +1406,8 @@ var fixedInputEditors = [{
 		}
 	}]
 }];
-/**
-* Per-instance, idempotent registration. Legacy hosts never acquire the fixed capability.
-*
-* Every project load disposes the runtime, which releases the registrations, but the extension
-* stays loaded for the next project: the same opcodes are registered again once that project has
-* loaded. Only `dispose()` is final.
-*/
-function fixedInputRegistration(scratch) {
-	const host = scratch;
-	let active;
-	let lastOpcodes;
-	const removers = [];
-	let disposed = false;
-	let released = false;
-	let listening = false;
-	const release = () => {
-		for (const remove of removers.splice(0).reverse()) remove();
-		active = void 0;
-	};
-	const runtimeDisposed = () => {
-		release();
-		released = true;
-	};
-	const projectLoaded = () => {
-		if (!released || lastOpcodes === void 0) return;
-		released = false;
-		try {
-			registration.ensure(lastOpcodes);
-		} catch {}
-	};
-	const shutdown = () => {
-		disposed = true;
-		released = false;
-		if (listening) {
-			host.vm?.runtime?.off?.("RUNTIME_DISPOSED", runtimeDisposed);
-			host.vm?.runtime?.off?.("PROJECT_LOADED", projectLoaded);
-			listening = false;
-		}
-		release();
-	};
-	const registration = {
-		ensure(opcodes) {
-			const api = host.gui?.blockEditors;
-			if (disposed || api === active) return;
-			release();
-			released = false;
-			lastOpcodes = [...opcodes];
-			if (api?.apiVersion !== 1 || typeof api.registerFixedInputEditor !== "function") return;
-			try {
-				for (const definition of fixedInputEditors) if (definition.opcodes.every((opcode) => opcodes.includes(opcode))) {
-					const remove = api.registerFixedInputEditor.call(api, definition);
-					if (typeof remove !== "function") throw new TypeError("Invalid fixed registration cleanup.");
-					removers.push(remove);
-				}
-				active = api;
-				if (!listening) {
-					host.vm?.runtime?.on?.("RUNTIME_DISPOSED", runtimeDisposed);
-					host.vm?.runtime?.on?.("PROJECT_LOADED", projectLoaded);
-					listening = true;
-				}
-			} catch (error) {
-				release();
-				throw error;
-			}
-		},
-		dispose: shutdown
-	};
-	return registration;
-}
+/** Keeps the editors of the visible blocks registered across project loads. Only `dispose()` is final. */
+var fixedInputRegistration = (scratch) => createFixedInputRegistration(scratch, () => fixedInputEditors);
 //#endregion
 //#region node_modules/.pnpm/@kubohiroya+turbowarp-named-data@0.10.0/node_modules/@kubohiroya/turbowarp-named-data/dist/composition.js
 var NAMED_DATA_REGISTRY_SYMBOL_KEY = "@kubohiroya/turbowarp-named-data/registry";
