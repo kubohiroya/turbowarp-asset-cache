@@ -1,0 +1,13 @@
+{
+  "readme": {
+    "files": [
+      "docs/block-reference.md"
+    ],
+    "hiddenBlocks": "label"
+  },
+  "pages": {
+    "include": [
+      "samples/show-cached-svg/star.svg"
+    ]
+  }
+}
