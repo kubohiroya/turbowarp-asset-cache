@@ -273,6 +273,25 @@ function tracking() {
   return {register, removes, removedOnce: () => removes.every(remove => remove.mock.calls.length === 1)};
 }
 
+describe('fixed editors when the visible blocks change', () => {
+  it('registers the editors of the blocks that are visible now, and each only once', () => {
+    const runtime = new FakeRuntime();const {register, removes} = tracking();
+    const registration = fixedInputRegistration({gui: {blockEditors: {apiVersion: 1, registerFixedInputEditor: register}}, vm: {runtime}});
+    registration.ensure(styleOptions.opcodes);
+    expect(register.mock.calls.map(call => call[0])).toEqual([styleOptions]);
+    registration.ensure([...styleOptions.opcodes, ...indexOptions.opcodes]);
+    expect(removes[0]).toHaveBeenCalledOnce();
+    expect(register.mock.calls.slice(1).map(call => call[0])).toEqual([styleOptions, indexOptions]);
+    registration.ensure(indexOptions.opcodes);
+    expect(removes.slice(0, 3).every(remove => remove.mock.calls.length === 1)).toBe(true);
+    expect(register.mock.calls.slice(3).map(call => call[0])).toEqual([indexOptions]);
+    registration.ensure([]);
+    expect(removes[3]).toHaveBeenCalledOnce();
+    runtime.emit('RUNTIME_DISPOSED');runtime.emit('PROJECT_LOADED');
+    expect(register).toHaveBeenCalledTimes(4);
+  });
+});
+
 describe('fixed editors across project loads', () => {
   // Every project load disposes the runtime but keeps the extension loaded for the next project.
   it('registers the same editors again once the next project has loaded', () => {
