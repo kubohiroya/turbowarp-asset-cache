@@ -2,12 +2,40 @@
   "schemaVersion": 1,
   "productName": "TurboWarp-Asset-Cache",
   "packageType": "extension-composition",
-  "licensePolicy": "mpl-2.0",
-  "packageManager": "pnpm",
-  "homepage": "pages",
-  "node": {
-    "minimum": "24"
+  "author": {
+    "name": "Hiroya Kubo",
+    "email": "hiroya@cuc.ac.jp",
+    "url": "https://github.com/kubohiroya"
   },
+  "repository": "kubohiroya/turbowarp-asset-cache",
+  "licensePolicy": "mpl-2.0",
+  "canonicalReadme": "README.md",
+  "localizedReadmes": {
+    "ja": "README.ja.md"
+  },
+  "readme": {
+    "headings": {
+      "What it does": "What It Does",
+      "Requirements and safety": "Requirements and Safety",
+      "Block reference": false
+    },
+    "generatedBlocks": false
+  },
+  "packageManager": "pnpm@12.31.0",
+  "node": {
+    "minimum": "24",
+    "range": "^22.18.0 || >=24"
+  },
+  "requiredFiles": [
+    "README.md",
+    "README.ja.md",
+    "LICENSE"
+  ],
+  "migrationChecklist": [
+    "Keep the extension ID and the block opcodes that saved projects use.",
+    "Run pnpm run check before publishing generated artifacts."
+  ],
+  "homepage": "pages",
   "extension": {
     "id": "kubohiroyaassetcache",
     "standaloneBundle": "dist/asset-cache.js",
