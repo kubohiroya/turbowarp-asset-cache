@@ -1,4 +1,4 @@
-import {createFixedInputRegistration, parseFixedNumberInput} from '@kubohiroya/turbowarp-extension-data-editor';
+import {createFixedInputRegistration, fixedNumberBinding} from '@kubohiroya/turbowarp-extension-data-editor';
 import type {FixedInputBinding, FixedInputEditorOptions, JsonValue, LiteralValue} from '@kubohiroya/turbowarp-extension-data-editor';
 import type {SchemaDocument} from '@kubohiroya/turbowarp-extension-data-editor/schema';
 import {fixedInputBundle, fixedSchemas} from './fixed-input-schema.js';
@@ -65,22 +65,8 @@ export const fixedInputEditors: readonly FixedInputEditorOptions[] = [
   {
     apiVersion: 1, extensionId, editorId: 'loading-costume-index-fixed', opcodes: [`${extensionId}_loadingCostumeAt`],
     contractId: 'turbowarp-asset-cache/loadingCostumeAt.INDEX', contractRevision: '1', validationContext: context,
-    bindings: [{argument: 'INDEX', schemaBundle: fixedInputBundle('loadingCostumeAt-INDEX', fixedSchemas.loadingCostumeAt.properties.INDEX),
-      control: {kind: 'number'},
-      read(value) {
-        if ((typeof value !== 'number' && typeof value !== 'string') ||
-            (typeof value === 'string' && value.trim() === '')) throw new TypeError('Non-numeric index.');
-        const number = Number(value);
-        if (!Number.isFinite(number)) throw new TypeError('Nonfinite index.');
-        return number;
-      },
-      encode(value) {
-        const parsed = parseFixedNumberInput(value);
-        if (parsed.kind !== 'valid') throw new TypeError('Invalid index.');
-        return parsed.token;
-      },
-      validateCandidate(value) {return Number.isFinite(Number(value)) ? [] : [{message: 'Invalid index.'}];}
-    }]
+    bindings: [fixedNumberBinding({argument: 'INDEX',
+      schemaBundle: fixedInputBundle('loadingCostumeAt-INDEX', fixedSchemas.loadingCostumeAt.properties.INDEX)})]
   }
 ];
 
