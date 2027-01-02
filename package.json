@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-asset-cache",
-  "version": "0.11.2",
+  "version": "0.11.3",
   "description": "A browser-local image, audio, and runtime-text asset cache for TurboWarp projects.",
   "author": {
     "name": "Hiroya Kubo",
@@ -72,7 +72,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
-    "@kubohiroya/turbowarp-extension-data-editor": "^0.13.9",
+    "@kubohiroya/turbowarp-extension-data-editor": "^0.13.12",
     "@kubohiroya/turbowarp-extension-manifest": "^0.11.0",
     "@kubohiroya/turbowarp-extension-tools": "^0.3.0",
     "@kubohiroya/turbowarp-kvs": "^0.7.5",
